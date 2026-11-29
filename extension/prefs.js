@@ -137,6 +137,9 @@ export default class DropletPreferences extends ExtensionPreferences {
         const outline = new Adw.SwitchRow({title: 'Обводка', subtitle: 'Тонкая светлая кромка — вырез виден на тёмных обоях'});
         settings.bind('outline', outline, 'active', 0);
         look.add(outline);
+        const blur = new Adw.SwitchRow({title: 'Размытие под стеклом', subtitle: 'Обои и окна под раскрытой каплей размываются, как Liquid Glass (для отделки «Стекло»)'});
+        settings.bind('glass-blur', blur, 'active', 0);
+        look.add(blur);
         const glass = Adw.SpinRow.new_with_range(5, 90, 5);
         glass.title = 'Уровень стекла, %';
         glass.subtitle = 'Где чёрное переходит в стекло (для отделки «Стекло»)';

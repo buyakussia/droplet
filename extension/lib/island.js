@@ -22,6 +22,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {Animator, Spring} from './spring.js';
 import {drawDroplet} from './shape.js';
+import {Glass} from './glass.js';
 import {vbox} from './util.js';
 
 const FILLET = 16;          // запас по бокам под вогнутые скругления
@@ -70,6 +71,7 @@ export const Island = GObject.registerClass({
         this._bg = new St.DrawingArea({style_class: 'droplet-bg'});
         this._bg.connect('repaint', area => this._repaint(area));
         this.add_child(this._bg);
+        this._glass = new Glass(this, this._bg);   // размытие под «стеклом» — ниже формы
 
         // всё содержимое — в отдельном слое, который обрезается по телу капли
         this._content = new St.Widget({layout_manager: new Clutter.FixedLayout()});
@@ -129,9 +131,10 @@ export const Island = GObject.registerClass({
         this.connect('destroy', () => this._onDestroy());
         Main.layoutManager.connectObject('monitors-changed', () => this._kick(true), this);
         settings.connectObject('changed::shape', () => this._kick(),
-            'changed::finish', () => this._bg.queue_repaint(),
+            'changed::finish', () => this._kick(),
             'changed::outline', () => this._bg.queue_repaint(),
-            'changed::glass-level', () => this._bg.queue_repaint(),
+            'changed::glass-level', () => this._kick(),
+            'changed::glass-blur', () => this._kick(),
             'changed::notch-width', () => this._kick(),
             'changed::show-bubble', () => this._kick(),
             'changed::animation-speed', () => this._applySpeed(), this);
@@ -618,6 +621,21 @@ export const Island = GObject.registerClass({
         }
     }
 
+    /** Размытие под «стеклом»: только в раскрытом виде, в покое и не при низком заряде. */
+    _syncGlass() {
+        const want = this._state === 'expanded' && !this.lowPower && !this._floating() &&
+            this._settings.get_string('finish') === 'glass' && this._settings.get_boolean('glass-blur');
+        if (!want) {
+            this._glass.hide();
+            return;
+        }
+        const W = this._w.value, H = this._h.value;
+        const r = Math.min(EXPANDED_RADIUS, H / 2, W / 2);
+        // выше уровня стекла капля непрозрачно-чёрная — размывать там нечего
+        const top = Math.max(0, H * this._settings.get_int('glass-level') / 100 - 8);
+        this._glass.show(this._ox, top, W, H, r);
+    }
+
     _bubbleSize() {
         return this._panel - 4;
     }
@@ -651,6 +669,14 @@ export const Island = GObject.registerClass({
         this._apply();
         const t2 = GLib.get_monotonic_time();
         const busy = ![this._w, this._h, this._m, this._t, this._b].every(s => s.settled);
+        // размытие гасим только при заметном движении: мелкие подстройки (цифры в «Системе»)
+        // не должны заставлять стекло мигать
+        const big = Math.abs(this._w.target - this._w.value) > 8 || Math.abs(this._h.target - this._h.value) > 8 ||
+            !this._m.settled || this._state !== 'expanded';
+        if (busy && big)
+            this._glass.hide();
+        else
+            this._syncGlass();
         if (GLib.getenv('DROPLET_DEBUG')) {
             const st = this._dbgFrames ??= {n: 0, maxDt: 0, ret: 0, app: 0, slow: 0};
             st.n++;
