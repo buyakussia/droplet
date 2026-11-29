@@ -13,11 +13,13 @@ const unpack = v => (v ? v.deepUnpack() : null);
 // Браузеры отдают в MPRIS даже беззвучные превью при наведении (YouTube и т.п.),
 // поэтому от них ждём дольше, прежде чем считать, что «что-то играет».
 const BROWSERS = /^(chromium|chrome|google|firefox|brave|vivaldi|opera|edge|microsoft|yandex|librewolf|waterfox|zen|floorp|epiphany|webkit|falkon|qutebrowser|plasma-browser-integration)/i;
-const SETTLE_BROWSER = 6000;  // мс непрерывной игры одного ролика
-const SETTLE_PLAYER = 1500;
+const SETTLE_BROWSER = 6000;  // мс: беззвучный ролик в браузере (превью) так и не покажется раньше
+const SETTLE_PLAYER = 250;    // обычный плеер — почти сразу (только чтобы не мигать на смене трека)
+const AUDIO_POLL = 200;       // как часто проверять, пошёл ли у браузера звук
 
 export class Player {
-    constructor(busName, onChange) {
+    constructor(busName, onChange, audioStarted = null) {
+        this._audioStarted = audioStarted;   // (sinceUs) => у браузера только что пошёл звук
         this.busName = busName;
         this._onChange = onChange;
         this.status = 'Stopped';
@@ -117,13 +119,28 @@ export class Player {
         this._clearSettle();
         if (key === this._settledKey)
             return;
-        this._settleId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, this.settleDelay + 30, () => {
-            this._settleId = 0;
+        // браузер: показываем сразу, как только вместе с роликом пошёл звук (включили сами);
+        // беззвучное превью при наведении так и останется скрытым до SETTLE_BROWSER
+        const settle = () => {
+            this._clearSettle();
             if (this.playing && this._key === key) {
                 this._settledKey = key;
                 this._onChange(this);
             }
-            return GLib.SOURCE_REMOVE;
+        };
+        const deadline = this.since + this.settleDelay * 1000;
+        const step = this.isBrowser && this._audioStarted ? AUDIO_POLL : this.settleDelay + 30;
+        this._settleId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, step, () => {
+            if (!this.playing || this._key !== key) {
+                this._settleId = 0;
+                return GLib.SOURCE_REMOVE;
+            }
+            if (GLib.get_monotonic_time() >= deadline - 30e3 || (this.isBrowser && this._audioStarted?.(this.since))) {
+                this._settleId = 0;
+                settle();
+                return GLib.SOURCE_REMOVE;
+            }
+            return GLib.SOURCE_CONTINUE;
         });
     }
 
@@ -214,8 +231,9 @@ export class Player {
 
 /** Следит за всеми плеерами в системе и выбирает «главный». */
 export class PlayerManager {
-    constructor(onChange) {
+    constructor(onChange, audioStarted = null) {
         this._onChange = onChange;
+        this._audioStarted = audioStarted;
         this._players = new Map();
         this._bus = Gio.DBus.session;
         this._sub = this._bus.signal_subscribe('org.freedesktop.DBus', 'org.freedesktop.DBus', 'NameOwnerChanged',
@@ -240,7 +258,7 @@ export class PlayerManager {
     _add(name) {
         if (this._players.has(name) || !this._players)
             return;
-        this._players.set(name, new Player(name, () => this._onChange(this.active)));
+        this._players.set(name, new Player(name, () => this._onChange(this.active), this._audioStarted));
     }
 
     _remove(name) {

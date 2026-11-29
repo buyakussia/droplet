@@ -175,6 +175,16 @@ export default class DropletPreferences extends ExtensionPreferences {
         sw('show-notifications', 'Уведомления в капле', 'Коротко показывать новые уведомления');
         sw('replace-banners', 'Вместо баннеров GNOME', 'Не дублировать уведомление стандартным всплывающим окном (оно останется в списке уведомлений)');
         sw('media-activity', 'Новый трек', 'Коротко показывать название при смене трека');
+        const mstyle = new Adw.ComboRow({
+            title: 'Как показывать новый трек',
+            subtitle: 'Авто: тонкой полосой в вырезе, пока вы в приложении, и карточкой на пустом рабочем столе',
+            model: Gtk.StringList.new(['Авто', 'Всегда полосой', 'Всегда карточкой']),
+        });
+        const mstyles = ['auto', 'slim', 'full'];
+        mstyle.selected = Math.max(0, mstyles.indexOf(settings.get_string('media-activity-style')));
+        mstyle.connect('notify::selected', () => settings.set_string('media-activity-style', mstyles[mstyle.selected]));
+        settings.bind('media-activity', mstyle, 'sensitive', 0);
+        behavior.add(mstyle);
         sw('show-battery', 'Батарея', 'Зарядка, полный заряд и низкий заряд');
         sw('download-activity', 'Загрузки', 'Коротко показывать файл, который только что скачался');
         sw('downloads-to-shelf', 'Загрузки — на полку', 'Класть каждый скачанный файл на полку');

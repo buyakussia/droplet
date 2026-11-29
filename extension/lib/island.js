@@ -419,8 +419,11 @@ export const Island = GObject.registerClass({
             this._b.value = 0.3;
             this._b.velocity = 0;
         }
-        if (prev === 'compact')
+        if (prev === 'compact') {
             this._clearTimeout('peek');
+            this._clearTimeout('flash');
+            this._flashText = null;
+        }
         if (state === 'compact' && this.hover && !this._settings.get_boolean('expand-on-hover'))
             this._addTimeout('peek', PEEK_DELAY, () => this._state === 'compact' && this.hover && this._setPeek(true));
         // курсор уже на капле, а событие закончилось — раскрываемся, как при обычном наведении
@@ -487,8 +490,27 @@ export const Island = GObject.registerClass({
 
     // ------------------------------------------------------------------ «подглядывание»
 
-    _setPeek(on, silent = false) {
-        const text = on ? this.peekProvider?.() : null;
+    /**
+     * Тонкая «полоса» с текстом прямо в свёрнутом вырезе (без роста вниз) на несколько секунд —
+     * например, новый трек, пока вы работаете в приложении.
+     */
+    flashText(text, ms = 3500) {
+        if (!this._started || this._state !== 'compact' || !text)
+            return false;
+        if (GLib.getenv('DROPLET_DEBUG'))
+            log(`droplet: flash ${text}`);
+        this._flashText = text;
+        this._setPeek(true, false, text);
+        this._addTimeout('flash', ms, () => {
+            this._flashText = null;
+            if (this._state === 'compact' && !(this.hover && !this._settings.get_boolean('expand-on-hover')))
+                this._setPeek(false);
+        });
+        return true;
+    }
+
+    _setPeek(on, silent = false, override = null) {
+        const text = on ? override ?? this.peekProvider?.() : null;
         if (GLib.getenv('DROPLET_DEBUG'))
             log(`droplet: peek on=${on} text=${text} state=${this._state}`);
         const next = text ? this._marquee : this._clockLabel;
@@ -865,7 +887,8 @@ export const Island = GObject.registerClass({
             }
         } else {
             this._clearTimeout('hover-expand');
-            this._setPeek(false);
+            if (!this._flashText)
+                this._setPeek(false);
             if (this._state === 'expanded')
                 this._watchLeave();
         }

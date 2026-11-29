@@ -165,6 +165,11 @@
       <default>true</default>
       <summary>Показывать подключение Bluetooth-устройств и их заряд</summary>
     </key>
+    <key name="media-activity-style" type="s">
+      <choices><choice value="auto"/><choice value="slim"/><choice value="full"/></choices>
+      <default>'auto'</default>
+      <summary>Как показывать новый трек: auto — полосой, пока вы в приложении, карточкой на рабочем столе</summary>
+    </key>
     <key name="thin-timeline" type="b">
       <default>false</default>
       <summary>Тонкая полоска времени в плеере</summary>

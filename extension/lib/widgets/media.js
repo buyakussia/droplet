@@ -4,7 +4,10 @@
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
 import St from 'gi://St';
+
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {PlayerManager} from '../mpris.js';
 import {artAccent, resolveArt} from '../art.js';
@@ -157,7 +160,9 @@ export class MediaWidget {
         Sound.mixer().connectObject('active-output-update', () => this._syncOutputIcon(), this);
         this._syncOutputIcon();
 
-        this._manager = new PlayerManager(p => this._onPlayers(p));
+        // браузер показывается сразу, если вместе с роликом пошёл звук (беззвучные превью — нет)
+        this._audio = Sound.holdAudioWatch();
+        this._manager = new PlayerManager(p => this._onPlayers(p), since => this._audio?.browserStarted(since));
         this._progressTimer = 0;
         this._onPlayers(null);
     }
@@ -327,24 +332,42 @@ export class MediaWidget {
         // новый трек — коротко показать его в капле (кроме первых секунд после запуска)
         const key = p ? `${p.busName}|${p.trackId}|${p.title}` : null;
         const fresh = GLib.get_monotonic_time() - this._started > 3e6;
-        if (p?.settled && key !== this._lastTrack && p.title && fresh && prev !== undefined &&
-            this._ctx.settings.get_boolean('media-activity')) {
-            const art = new St.Widget({style_class: 'droplet-activity-art'});
-            resolveArt(p.artUrl).then(path => (art.style = artStyle(path, 8))).catch(() => {});
-            this._ctx.island.showActivity({
-                icon: art,
-                title: p.title,
-                subtitle: p.artist,
-                duration: 2600,
-                onClick: () => this._ctx.showTab('media'),
-            });
-        }
+        const announce = p?.settled && key !== this._lastTrack && p.title && fresh && prev !== undefined &&
+            this._ctx.settings.get_boolean('media-activity');
         if (key && p.settled)
             this._lastTrack = key;
 
         this._syncProgress();
         this._updateTimer();
+        // сначала обложка и эквалайзер встают в вырез, потом — объявление трека
         this._ctx.compactChanged();
+        if (announce)
+            this._announce(p);
+    }
+
+    /**
+     * Новый трек. Пока вы работаете в приложении — только тонкая полоса «Песня — Исполнитель»
+     * прямо в вырезе (не отвлекает); на рабочем столе — карточка с обложкой.
+     */
+    _announce(p) {
+        let style = this._ctx.settings.get_string('media-activity-style');
+        if (style === 'auto') {
+            const win = global.display.focus_window;
+            const working = win && win.get_window_type() === Meta.WindowType.NORMAL && !Main.overview.visible;
+            style = working ? 'slim' : 'full';
+        }
+        const text = p.artist ? `${p.title} — ${p.artist}` : p.title;
+        if (style === 'slim' && this._ctx.island.flashText(text, 3500))
+            return;
+        const art = new St.Widget({style_class: 'droplet-activity-art'});
+        resolveArt(p.artUrl).then(path => (art.style = artStyle(path, 8))).catch(() => {});
+        this._ctx.island.showActivity({
+            icon: art,
+            title: p.title,
+            subtitle: p.artist,
+            duration: 2600,
+            onClick: () => this._ctx.showTab('media'),
+        });
     }
 
     _syncProgress() {
@@ -403,6 +426,8 @@ export class MediaWidget {
         Sound.mixer().disconnectObject(this);
         this._ctx.settings.disconnectObject(this);
         this._manager.destroy();
+        this._audio = null;
+        Sound.releaseAudioWatch();
         this.compactLeading.destroy();
         this.compactTrailing.destroy();
         this.bubble.destroy();

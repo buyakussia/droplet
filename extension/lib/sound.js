@@ -1,5 +1,8 @@
 // Общие функции звука поверх микшера GNOME (тот же, что в меню быстрых настроек).
 
+import GLib from 'gi://GLib';
+import Gvc from 'gi://Gvc';
+
 import * as Volume from 'resource:///org/gnome/shell/ui/status/volume.js';
 
 const ICONS = ['audio-volume-muted-symbolic', 'audio-volume-low-symbolic',
@@ -80,4 +83,81 @@ export function deviceName(d) {
 /** Потоки приложений (браузер, Spotify…), без системных звуков событий. */
 export function appStreams() {
     return mixer().get_sink_inputs().filter(s => !s.is_event_stream && !s.is_virtual);
+}
+
+// ---------------------------------------------------------------------- «пошёл звук»
+// Превью на YouTube и других сайтах беззвучные, а настоящее видео или музыка открывают
+// звуковой поток. По этому плеер в браузере отличает «я включил» от «навёл курсор».
+
+const BROWSER = /chrom|firefox|brave|vivaldi|opera|edge|yandex|librewolf|waterfox|zen|floorp|epiphany|webkit|falkon|qutebrowser/i;
+
+class AudioWatch {
+    constructor() {
+        this._starts = new Map();   // id потока → когда он стал слышен (мкс)
+        this._control = mixer();
+        this._control.connectObject(
+            'stream-added', (_c, id) => this._track(id),
+            'stream-removed', (_c, id) => this._starts.delete(id), this);
+        for (const s of this._control.get_sink_inputs())
+            this._track(s.get_id(), true);
+    }
+
+    // Gvc не всегда знает состояние потока приложения (бывает INVALID) и громкость приходит
+    // не сразу — поэтому «не слышен» только явно приостановленный или выключенный поток
+    _audible(s) {
+        const paused = s.state === Gvc.MixerStreamState.IDLE || s.state === Gvc.MixerStreamState.SUSPENDED;
+        return !paused && !s.is_muted;
+    }
+
+    _track(id, existing = false) {
+        const s = this._control.lookup_stream_id(id);
+        if (!s || !(s instanceof Gvc.MixerSinkInput) || s.is_event_stream)
+            return;
+        const update = () => {
+            if (!this._audible(s))
+                this._starts.delete(id);
+            else if (!this._starts.has(id))
+                this._starts.set(id, existing ? 0 : GLib.get_monotonic_time());
+        };
+        s.connectObject('notify::state', update, 'notify::is-muted', update, this);
+        update();
+        existing = false;
+    }
+
+    /** У браузера стал слышен звук не раньше чем за 1,5 с до `sinceUs` и звучит сейчас? */
+    browserStarted(sinceUs) {
+        for (const [id, at] of this._starts) {
+            const s = this._control.lookup_stream_id(id);
+            if (!s || !this._audible(s))
+                continue;
+            const name = `${s.get_application_id?.() ?? ''} ${s.get_name() ?? ''} ${s.get_description?.() ?? ''}`;
+            if (BROWSER.test(name) && at >= sinceUs - 1.5e6)
+                return true;
+        }
+        return false;
+    }
+
+    destroy() {
+        this._control.disconnectObject(this);
+        for (const s of this._control.get_sink_inputs())
+            s.disconnectObject(this);
+        this._starts.clear();
+    }
+}
+
+let audioWatch = null;
+let audioUsers = 0;
+
+export function holdAudioWatch() {
+    audioUsers++;
+    audioWatch ??= new AudioWatch();
+    return audioWatch;
+}
+
+export function releaseAudioWatch() {
+    if (--audioUsers <= 0) {
+        audioWatch?.destroy();
+        audioWatch = null;
+        audioUsers = 0;
+    }
 }

@@ -11,6 +11,7 @@ import Soup from 'gi://Soup?version=3.0';
 import St from 'gi://St';
 
 import {PlayerManager} from '../mpris.js';
+import * as Sound from '../sound.js';
 import {vbox} from '../util.js';
 
 const CACHE = GLib.build_filenamev([GLib.get_user_cache_dir(), 'droplet', 'lyrics']);
@@ -56,7 +57,8 @@ export class LyricsWidget {
         this._status = new St.Label({style_class: 'droplet-dim droplet-lyrics-status', visible: false});
         this.page.add_child(this._status);
 
-        this._manager = new PlayerManager(p => this._onPlayer(p));
+        this._audio = Sound.holdAudioWatch();
+        this._manager = new PlayerManager(p => this._onPlayer(p), since => this._audio?.browserStarted(since));
     }
 
     compactPriority() {
@@ -216,6 +218,8 @@ export class LyricsWidget {
         if (this._timer)
             GLib.source_remove(this._timer);
         this._manager.destroy();
+        this._audio = null;
+        Sound.releaseAudioWatch();
         this.page.destroy();
     }
 }
