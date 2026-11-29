@@ -132,6 +132,22 @@ export const Island = GObject.registerClass({
     start() {
         this._started = true;
         this._kick(true);
+        // заранее рассчитать стили скрытого содержимого: иначе первое раскрытие после входа
+        // спотыкается (~150 мс), пока GNOME впервые применяет CSS ко всем страницам
+        this._addTimeout('prewarm', 1500, () => this.prewarm());
+    }
+
+    prewarm() {
+        for (const layer of [this._expanded, this._activity, this._drop]) {
+            if (this._state === 'expanded' || layer.visible)
+                continue;
+            layer.opacity = 0;
+            layer.reactive = false;
+            layer.visible = true;
+            layer.get_preferred_height(-1);
+            layer.visible = false;
+        }
+        this._tabsActor?.get_preferred_height(-1);
     }
 
     get state() {
@@ -378,15 +394,6 @@ export const Island = GObject.registerClass({
             else if (name === prev)
                 this._fadeOut(layer(name));
         }
-        if (this._tabsActor) {
-            this._tabsActor.remove_all_transitions();
-            this._tabsActor.ease({
-                opacity: state === 'expanded' ? 255 : 0,
-                delay: state === 'expanded' ? 160 : 0,
-                duration: state === 'expanded' ? 260 : 120,
-                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-            });
-        }
         this._watchOutsideClicks(state === 'expanded');
         if (state !== 'expanded')
             this.releaseKeyboard();
@@ -399,6 +406,14 @@ export const Island = GObject.registerClass({
         layer.remove_all_transitions();
         layer.visible = true;
         layer.set_pivot_point(0.5, 0);
+        if (layer === this._expanded) {
+            // раскрытая капля проявляется по мере роста формы (см. _apply), чтобы
+            // содержимое не показывалось обрезанным, пока вырез ещё узкий
+            this._opening = true;
+            layer.opacity = 0;
+            layer.scale_x = layer.scale_y = 0.96;
+            return;
+        }
         layer.opacity = 0;
         layer.scale_x = layer.scale_y = 0.94;
         layer.ease({
@@ -412,6 +427,8 @@ export const Island = GObject.registerClass({
     }
 
     _fadeOut(layer) {
+        if (layer === this._expanded)
+            this._opening = false;
         layer.remove_all_transitions();
         layer.set_pivot_point(0.5, 0);
         layer.ease({
@@ -521,9 +538,14 @@ export const Island = GObject.registerClass({
         const [w, h] = this._targetSize();
         this._w.target = w;
         this._h.target = h;
+        // растёт — с лёгким «перелётом», как капля; сжимается — без проскока меньше размера
+        for (const [sp, base] of [[this._w, SPRING_W], [this._h, SPRING_H]])
+            sp.damping = sp.target < sp.value - 0.5 ? 2 * Math.sqrt(base.stiffness) * 1.05 : base.damping;
         this._m.target = h > this._panel + 2 ? 1 : 0;
         this._t.target = this._state === 'expanded' && this._tabsActor ? 1 : 0;
         this._b.target = this._state === 'compact' && this._bubble.child ? 1 : 0;
+        for (const sp of [this._t, this._b])
+            sp.damping = sp.target < sp.value - 0.001 ? 2 * Math.sqrt(sp.stiffness) * 1.05 : (sp === this._t ? SPRING_T : SPRING_B).damping;
     }
 
     _bubbleSize() {
@@ -550,12 +572,29 @@ export const Island = GObject.registerClass({
     }
 
     _frame(dt) {
+        const t0 = GLib.get_monotonic_time();
         // цель пересчитывается каждый кадр: содержимое могло измениться (текст, картинка)
         this._retarget();
+        const t1 = GLib.get_monotonic_time();
         for (const s of [this._w, this._h, this._m, this._t, this._b])
             s.step(dt);
         this._apply();
-        return ![this._w, this._h, this._m, this._t, this._b].every(s => s.settled);
+        const t2 = GLib.get_monotonic_time();
+        const busy = ![this._w, this._h, this._m, this._t, this._b].every(s => s.settled);
+        if (GLib.getenv('DROPLET_DEBUG')) {
+            const st = this._dbgFrames ??= {n: 0, maxDt: 0, ret: 0, app: 0, slow: 0};
+            st.n++;
+            st.maxDt = Math.max(st.maxDt, dt);
+            st.ret += t1 - t0;
+            st.app += t2 - t1;
+            if (dt > 0.034)
+                st.slow++;
+            if (!busy) {
+                log(`droplet: anim frames=${st.n} slow=${st.slow} maxDt=${Math.round(st.maxDt * 1000)}ms retarget=${Math.round(st.ret / st.n)}us apply=${Math.round(st.app / st.n)}us`);
+                this._dbgFrames = null;
+            }
+        }
+        return busy;
     }
 
     /** Форма «остров» (парит) или «вырез» (прилегает к краю экрана). */
@@ -573,7 +612,9 @@ export const Island = GObject.registerClass({
         // капелька выходит из-под капли и отрывается вниз
         const y = H - th + (th + TABS_GAP) * t;
         const w = tw * Math.min(1, 0.55 + 0.45 * t);
-        return {x: this._ox + (W - w) / 2, y, w, h: th, tw};
+        // форма пилюли гаснет, пока она ещё внутри выреза: иначе серое «привидение» поверх капли
+        const alpha = Math.max(0, Math.min(1, (t - 0.3) / 0.45));
+        return {x: this._ox + (W - w) / 2, y, w, h: th, tw, alpha};
     }
 
     _apply() {
@@ -582,6 +623,16 @@ export const Island = GObject.registerClass({
             return;
         const W = Math.max(1, this._w.value);
         const H = Math.max(1, this._h.value);
+        if (!Number.isFinite(W) || !Number.isFinite(H)) {
+            if (GLib.getenv('DROPLET_DEBUG'))
+                log(`droplet: NaN size w=${this._w.value} h=${this._h.value} targets=${this._w.target},${this._h.target}`);
+            for (const sp of [this._w, this._h])
+                if (!Number.isFinite(sp.value) || !Number.isFinite(sp.target)) {
+                    sp.value = sp.target = Number.isFinite(sp.target) ? sp.target : this._panel;
+                    sp.velocity = 0;
+                }
+            return;
+        }
         this._ox = FILLET + this._bubbleExtra();
         const tabs = this._tabsGeometry(W, H);
         this._tabsGeo = tabs;
@@ -609,6 +660,15 @@ export const Island = GObject.registerClass({
         this._content.set_position(0, 0);
         this._content.set_size(totalW, totalH);
         this._content.set_clip(this._ox, 0, W, H);
+        if (this._opening) {
+            const fit = Math.min(W / Math.max(1, this._w.target), H / Math.max(1, this._h.target));
+            const k = Math.max(0, Math.min(1, (fit - 0.8) / 0.18));
+            const e = k * k * (3 - 2 * k);
+            this._expanded.opacity = Math.round(255 * e);
+            this._expanded.scale_x = this._expanded.scale_y = 0.96 + 0.04 * e;
+            if (this._state !== 'expanded' || e >= 1)
+                this._opening = false;
+        }
 
         // пузырёк: выплывает из правого края выреза
         const b = Math.max(0, Math.min(1.2, this._b.value));
@@ -637,6 +697,9 @@ export const Island = GObject.registerClass({
         }
         if (this._tabsActor) {
             if (tabs) {
+                // пилюля навигации проявляется вместе со своей формой, а не раньше неё
+                const tt = Math.max(0, Math.min(1, (this._t.value - 0.55) / 0.4));
+                this._tabsActor.opacity = Math.round(255 * tt);
                 this._tabsActor.visible = true;
                 this._tabsActor.set_position(Math.round(this._ox + (W - tabs.tw) / 2), Math.round(tabs.y));
             } else {
@@ -681,7 +744,11 @@ export const Island = GObject.registerClass({
         this._clearTimeout('collapse');
         this._clearTimeout('peek');
         if (this.hover) {
-            if (this._state === 'compact') {
+            if ((this._state === 'activity' || this._state === 'hud') &&
+                this._settings.get_boolean('expand-on-hover') && !this.locked) {
+                // курсор пришёл, пока идёт событие, — раскрываемся сразу, без сжатия в свёрнутую
+                this._addTimeout('hover-expand', HOVER_EXPAND_DELAY, () => this.hover && this._state !== 'expanded' && this.expand());
+            } else if (this._state === 'compact') {
                 // как в Droppy: наведение открывает каплю; без этой настройки — бегущая строка
                 if (this._settings.get_boolean('expand-on-hover') && !this.locked)
                     this._addTimeout('hover-expand', HOVER_EXPAND_DELAY, () => this.hover && this._state === 'compact' && this.expand());

@@ -88,6 +88,15 @@ export const TabBar = GObject.registerClass({
         if (!b || !b.get_stage())
             return;
         const box = b.get_allocation_box();
+        // кнопку ещё не разместили (координаты бесконечные) — подождём notify::allocation
+        if (!Number.isFinite(box.x1) || !Number.isFinite(box.x2) || box.x2 <= box.x1)
+            return;
+        for (const sp of [this._x, this._w]) {
+            if (!Number.isFinite(sp.value) || !Number.isFinite(sp.velocity)) {
+                sp.value = 0;
+                sp.velocity = 0;
+            }
+        }
         this._x.target = box.x1;
         this._w.target = box.x2 - box.x1;
         if (snap || this._w.value === 0) {

@@ -205,13 +205,18 @@ export class Registry {
 
     /** Собрать «Главную»: страницы виджетов рядом, между ними — тонкие разделители. */
     _fillHome() {
+        const ids = this._homeIds();
+        // уже собрана из тех же виджетов — не трогаем: перестановка актёров заново считает их стили
+        const pages = ids.map(id => this._widgets.get(id).page);
+        const current = this._home.get_children().filter(c => c._dropletPage);
+        if (current.length === pages.length && current.every((c, i) => c === pages[i]) && (ids.length || this._home.get_n_children()))
+            return;
         for (const child of this._home.get_children()) {
             if (child._dropletPage)
                 this._home.remove_child(child);
             else
                 child.destroy();
         }
-        const ids = this._homeIds();
         ids.forEach((id, i) => {
             if (i > 0)
                 this._home.add_child(new St.Widget({style_class: 'droplet-divider', y_expand: true}));
@@ -297,8 +302,13 @@ export class Registry {
             return;
         if (this._pageBin.child !== page) {
             this._pageBin.set_child(null);
+            if (page !== this._home && page.get_parent() === this._home) {
+                // виджет уходит с «Главной» на всю каплю — «Главную» потом соберём заново
+                this._home.remove_child(page);
+            }
             page.get_parent()?.remove_child(page);
-            page._dropletPage = false;
+            if (page !== this._home)
+                page._dropletPage = false;
             this._pageBin.set_child(page);
         }
         page.remove_all_transitions();

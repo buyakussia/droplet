@@ -35,7 +35,7 @@ export function drawDroplet(cr, p) {
     // тело капли: в раскрытом виде низ мягко растворяется, как у Droppy
     fillBody(cr, color, 0, height, m, finish);
 
-    if (tabs && tabs.w > 2 && tabs.h > 2)
+    if (tabs && tabs.w > 2 && tabs.h > 2 && (tabs.alpha ?? 1) > 0.01)
         drawTabs(cr, tabs, height, w);
     if (bubble)
         drawBubble(cr, bubble, x1, floating ? 3 : 0, color);
@@ -139,11 +139,12 @@ function drawTabs(cr, tabs, bottom, w) {
         cr.curveTo(cx + neck * 0.55, mid, cx + neck * 0.9, yTop, cx + spread, yTop);
         cr.closePath();
     }
+    const a = tabs.alpha ?? 1;
     cr.setFillRule(0);
-    cr.setSourceRGBA(0.2, 0.2, 0.22, 0.86);
+    cr.setSourceRGBA(0.2, 0.2, 0.22, 0.86 * a);
     cr.fillPreserve();
     // тонкая светлая кромка — «стекло»
-    cr.setSourceRGBA(1, 1, 1, 0.12);
+    cr.setSourceRGBA(1, 1, 1, 0.12 * a);
     cr.setLineWidth(1);
     cr.stroke();
 }
