@@ -141,7 +141,8 @@ export class MediaWidget {
     }
 
     compactPriority() {
-        return this._player?.playing ? 100 : 0;
+        // превью при наведении в браузере не занимают каплю — только устоявшееся воспроизведение
+        return this._player?.settled ? 100 : 0;
     }
 
     /** Бегущая строка при наведении на каплю. */
@@ -238,7 +239,7 @@ export class MediaWidget {
             }).catch(() => {});
         }
 
-        if (playing) {
+        if (p?.settled) {
             this._eq.start();
             this._pageEq.start();
         } else {
@@ -249,7 +250,7 @@ export class MediaWidget {
         // новый трек — коротко показать его в капле (кроме первых секунд после запуска)
         const key = p ? `${p.busName}|${p.trackId}|${p.title}` : null;
         const fresh = GLib.get_monotonic_time() - this._started > 3e6;
-        if (p && playing && key !== this._lastTrack && p.title && fresh && prev !== undefined &&
+        if (p?.settled && key !== this._lastTrack && p.title && fresh && prev !== undefined &&
             this._ctx.settings.get_boolean('media-activity')) {
             const art = new St.Widget({style_class: 'droplet-activity-art'});
             resolveArt(p.artUrl).then(path => (art.style = artStyle(path, 8))).catch(() => {});
@@ -261,7 +262,7 @@ export class MediaWidget {
                 onClick: () => this._ctx.showTab('media'),
             });
         }
-        if (key && playing)
+        if (key && p.settled)
             this._lastTrack = key;
 
         this._syncProgress();

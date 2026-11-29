@@ -141,6 +141,8 @@ export const Island = GObject.registerClass({
 
     /** Виджет с наивысшим приоритетом показывает себя по бокам от времени. */
     setCompact(leading, trailing) {
+        if (GLib.getenv('DROPLET_DEBUG'))
+            log(`droplet: compact ${leading ? leading.style_class : 'clock'}`);
         const swap = (bin, actor) => {
             if (bin.child === actor)
                 return;
@@ -199,6 +201,8 @@ export const Island = GObject.registerClass({
     showActivity(a) {
         if (!this._started || this._state === 'expanded' || this._state === 'drop')
             return false;
+        if (GLib.getenv('DROPLET_DEBUG'))
+            log(`droplet: activity ${a.title}`);
         if (this.locked && a.private)
             return false;
         this._activity.destroy_all_children();

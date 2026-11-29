@@ -10,6 +10,12 @@ const PLAYER = 'org.mpris.MediaPlayer2.Player';
 
 const unpack = v => (v ? v.deepUnpack() : null);
 
+// Браузеры отдают в MPRIS даже беззвучные превью при наведении (YouTube и т.п.),
+// поэтому от них ждём дольше, прежде чем считать, что «что-то играет».
+const BROWSERS = /^(chromium|chrome|google|firefox|brave|vivaldi|opera|edge|microsoft|yandex|librewolf|waterfox|zen|floorp|epiphany|webkit|falkon|qutebrowser|plasma-browser-integration)/i;
+const SETTLE_BROWSER = 6000;  // мс непрерывной игры одного ролика
+const SETTLE_PLAYER = 1500;
+
 export class Player {
     constructor(busName, onChange) {
         this.busName = busName;
@@ -29,6 +35,12 @@ export class Player {
         this.canSeek = false;
         this.lastPlayed = 0;
         this.identity = busName.slice(PREFIX.length).split('.')[0];
+        this.isBrowser = BROWSERS.test(this.identity);
+        this.settleDelay = this.isBrowser ? SETTLE_BROWSER : SETTLE_PLAYER;
+        this.since = 0;          // когда начал непрерывно играть текущий трек
+        this._key = null;
+        this._settledKey = null; // трек, который уже «устоялся»: после паузы он возвращается сразу
+        this._settleId = 0;
         this._cancel = new Gio.Cancellable();
 
         Gio.DBusProxy.new_for_bus(Gio.BusType.SESSION, Gio.DBusProxyFlags.GET_INVALIDATED_PROPERTIES,
@@ -80,7 +92,49 @@ export class Player {
         this.canPrev = unpack(p.get_cached_property('CanGoPrevious')) ?? false;
         this.canSeek = unpack(p.get_cached_property('CanSeek')) ?? false;
         this.shuffle = unpack(p.get_cached_property('Shuffle'));  // null — плеер не поддерживает
+        this._trackSettle(status);
         this._onChange(this);
+    }
+
+    /** Отсчёт «устоявшегося» воспроизведения: новый трек или старт игры начинают его заново. */
+    _trackSettle(status) {
+        const key = `${this.trackId}|${this.title}`;
+        const wasPlaying = this._wasPlaying;
+        this._wasPlaying = status === 'Playing';
+        if (!this._wasPlaying) {
+            this._clearSettle();
+            return;
+        }
+        if (wasPlaying && key === this._key)
+            return;
+        // обычный плеер, который уже играл, просто переключил трек — это не превью
+        const continued = wasPlaying && !this.isBrowser && this._key === this._settledKey;
+        this._key = key;
+        if (continued)
+            this._settledKey = key;
+        this.since = GLib.get_monotonic_time();
+        this._clearSettle();
+        if (key === this._settledKey)
+            return;
+        this._settleId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, this.settleDelay + 30, () => {
+            this._settleId = 0;
+            if (this.playing && this._key === key) {
+                this._settledKey = key;
+                this._onChange(this);
+            }
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _clearSettle() {
+        if (this._settleId)
+            GLib.source_remove(this._settleId);
+        this._settleId = 0;
+    }
+
+    /** Играет достаточно долго, чтобы показывать это в капле (а не мелькающее превью). */
+    get settled() {
+        return this.playing && this._key !== null && this._key === this._settledKey;
     }
 
     get playing() {
@@ -144,6 +198,7 @@ export class Player {
     }
 
     destroy() {
+        this._clearSettle();
         this._cancel.cancel();
         this._proxy = null;
     }
@@ -186,10 +241,14 @@ export class PlayerManager {
         this._onChange(this.active);
     }
 
-    /** Играющий сейчас (последний запущенный), иначе последний игравший с треком. */
+    /**
+     * Играющий сейчас (устоявшийся важнее мелькающего превью в браузере, затем последний
+     * запущенный), иначе последний игравший с треком.
+     */
     get active() {
         const list = [...(this._players?.values() ?? [])].filter(p => p.hasTrack);
-        const playing = list.filter(p => p.playing).sort((a, b) => b.lastPlayed - a.lastPlayed);
+        const playing = list.filter(p => p.playing)
+            .sort((a, b) => (b.settled - a.settled) || (b.since - a.since));
         if (playing.length)
             return playing[0];
         return list.sort((a, b) => b.lastPlayed - a.lastPlayed)[0] ?? null;
