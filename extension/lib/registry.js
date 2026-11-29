@@ -68,7 +68,8 @@ export class Registry {
         island.peekProvider = () => this._compactOwner()?.peekText?.() ?? null;
         island.onExpand = () => {
             // раскрываем там, где «живой» виджет (таймер, музыка), иначе — на последней странице
-            const owner = this._compactOwner();
+            const live = this._live();
+            const owner = this._island.expandTarget === 'bubble' && live[1] ? live[1] : live[0];
             const last = this._settings.get_string('active-tab');
             this.showTab(owner ? this._pageFor(owner.id) : (this._pages().includes(last) ? last : 'home'), true);
         };

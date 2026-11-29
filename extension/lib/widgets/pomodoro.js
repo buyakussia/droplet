@@ -235,7 +235,7 @@ export class PomodoroWidget {
             rem.add_child(b);
             this._remChips.push([key, b]);
         }
-        this.page.add_child(rem);
+        this._remRow = rem;
         const syncRem = () => {
             for (const [key, b] of this._remChips) {
                 if (ctx.settings.get_boolean(key))
@@ -261,6 +261,8 @@ export class PomodoroWidget {
         this._runTime = new St.Label({style_class: 'droplet-pomo-big', y_align: Clutter.ActorAlign.CENTER});
         this._runRow.add_child(this._runTime);
         this.page.add_child(this._runRow);
+        // напоминания — всегда внизу, и когда таймер стоит, и когда идёт
+        this.page.add_child(this._remRow);
 
         this._sync();
         this._syncSound();

@@ -381,10 +381,23 @@ export const Island = GObject.registerClass({
 
     // ------------------------------------------------------------------ состояния
 
+    /** Курсор над пузырьком второго события? (тогда раскрываемся сразу на нём) */
+    _pointerOnBubble() {
+        const g = this._bubbleGeo;
+        if (!g || !this._bubble.child || this._b.value < 0.5)
+            return false;
+        const [px, py] = global.get_pointer();
+        const [ax, ay] = this.get_transformed_position();
+        return Math.hypot(px - (ax + g.cx), py - (ay + g.cy)) <= g.r + 6;
+    }
+
     expand() {
         if (this._state === 'expanded')
             return;
+        // щелчок или наведение на пузырёк (таймер рядом с музыкой) — открываем его, а не музыку
+        this.expandTarget = this._pointerOnBubble() ? 'bubble' : null;
         this.onExpand?.();
+        this.expandTarget = null;
         this._setState('expanded');
     }
 
