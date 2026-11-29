@@ -1,5 +1,6 @@
 // Обложки треков: локальные файлы как есть, ссылки из интернета (Spotify и др.) — в кэш.
 
+import GdkPixbuf from 'gi://GdkPixbuf';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Soup from 'gi://Soup?version=3.0';
@@ -63,4 +64,39 @@ function prune() {
 export function dropSession() {
     session?.abort();
     session = null;
+}
+
+/**
+ * Яркий цвет обложки для визуализатора (как в Droppy): берём самый насыщенный из уменьшенной
+ * копии и чуть осветляем. Возвращает CSS-цвет или null.
+ */
+export function artAccent(path) {
+    if (!path)
+        return null;
+    try {
+        const pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 12, 12, false);
+        const data = pb.get_pixels();
+        const n = pb.get_n_channels(), stride = pb.get_rowstride();
+        let best = null, bestScore = -1;
+        for (let y = 0; y < pb.get_height(); y++) {
+            for (let x = 0; x < pb.get_width(); x++) {
+                const i = y * stride + x * n;
+                const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+                const max = Math.max(r, g, b), min = Math.min(r, g, b);
+                const sat = max ? (max - min) / max : 0;
+                const score = sat * 0.7 + (max / 255) * 0.3;
+                if (max > 60 && score > bestScore) {
+                    bestScore = score;
+                    best = [r, g, b];
+                }
+            }
+        }
+        if (!best || bestScore < 0.25)
+            return null;
+        // поднимаем яркость, чтобы полоски читались на чёрном
+        const k = 230 / Math.max(...best);
+        return `rgb(${best.map(c => Math.round(Math.min(255, c * k))).join(',')})`;
+    } catch (e) {
+        return null;
+    }
 }

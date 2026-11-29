@@ -222,6 +222,31 @@ export class PomodoroWidget {
         this._setup.add_child(bottom);
         this.page.add_child(this._setup);
 
+        // напоминания (как в Droppy): переключатели-пилюли
+        const rem = new St.BoxLayout({style_class: 'droplet-pomo-reminders'});
+        rem.add_child(new St.Label({text: 'Напоминать:', style_class: 'droplet-pomo-remlabel', y_align: Clutter.ActorAlign.CENTER}));
+        this._remChips = [];
+        for (const [key, icon, label] of [['reminder-eyes', 'view-reveal-symbolic', 'Глаза'], ['reminder-water', 'weather-showers-symbolic', 'Вода'], ['reminder-stand', 'emoji-people-symbolic', 'Размяться']]) {
+            const box = new St.BoxLayout({style_class: 'droplet-pomo-reminder-inner'});
+            box.add_child(new St.Icon({icon_name: icon, y_align: Clutter.ActorAlign.CENTER}));
+            box.add_child(new St.Label({text: label, y_align: Clutter.ActorAlign.CENTER}));
+            const b = new St.Button({style_class: 'droplet-pomo-reminder', child: box, can_focus: true});
+            b.connect('clicked', () => ctx.settings.set_boolean(key, !ctx.settings.get_boolean(key)));
+            rem.add_child(b);
+            this._remChips.push([key, b]);
+        }
+        this.page.add_child(rem);
+        const syncRem = () => {
+            for (const [key, b] of this._remChips) {
+                if (ctx.settings.get_boolean(key))
+                    b.add_style_pseudo_class('checked');
+                else
+                    b.remove_style_pseudo_class('checked');
+            }
+        };
+        ctx.settings.connectObject('changed::reminder-eyes', syncRem, 'changed::reminder-water', syncRem, 'changed::reminder-stand', syncRem, this);
+        syncRem();
+
         // отсчёт (таймер идёт)
         this._runRow = new St.BoxLayout({style_class: 'droplet-pomo-run'});
         this._pauseBtn = new St.Button({style_class: 'droplet-pomo-pause', child: new St.Icon({icon_name: 'media-playback-pause-symbolic'}), can_focus: true, y_align: Clutter.ActorAlign.CENTER});

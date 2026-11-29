@@ -16,6 +16,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {WIDGETS} from './catalog.js';
 import {DropWatcher} from './drop.js';
 import {LiveWatcher} from './live.js';
+import {Reminders} from './reminders.js';
 import {OsdOverride} from './osd.js';
 import * as Sound from './sound.js';
 import {StatusWatcher} from './status.js';
@@ -25,6 +26,7 @@ import {AudioWidget} from './widgets/audio.js';
 import {AwakeWidget} from './widgets/awake.js';
 import {CalendarWidget} from './widgets/calendar.js';
 import {ClipboardWidget} from './widgets/clipboard.js';
+import {LyricsWidget} from './widgets/lyrics.js';
 import {MediaWidget} from './widgets/media.js';
 import {NotesWidget} from './widgets/notes.js';
 import {PomodoroWidget} from './widgets/pomodoro.js';
@@ -35,7 +37,7 @@ import {WeatherWidget} from './widgets/weather.js';
 const CLASSES = {
     media: MediaWidget, calendar: CalendarWidget, audio: AudioWidget, shelf: ShelfWidget,
     clipboard: ClipboardWidget, notes: NotesWidget, pomodoro: PomodoroWidget, system: SystemWidget,
-    weather: WeatherWidget, awake: AwakeWidget,
+    weather: WeatherWidget, awake: AwakeWidget, lyrics: LyricsWidget,
 };
 
 export class Registry {
@@ -49,6 +51,7 @@ export class Registry {
         this._status = new StatusWatcher(island, settings);
         this._osd = new OsdOverride(island, settings);
         this._drop = new DropWatcher(island, uris => this._widgets.get('shelf')?.addUris(uris));
+        this._reminders = new Reminders(island, settings);
         this._liveWatcher = new LiveWatcher(island, settings, uris => this._widgets.get('shelf')?._add(uris, null, true));
 
         this._tabs = new TabBar();
@@ -70,13 +73,19 @@ export class Registry {
             this.showTab(owner ? this._pageFor(owner.id) : (this._pages().includes(last) ? last : 'home'), true);
         };
         island.onScroll = delta => this._nudgeVolume(delta);
+        island.onSwipe = dir => {
+            const ring = ['home', ...(this._widgets.has('shelf') ? ['tray'] : []), 'widgets'];
+            const cur = ring.includes(this._active) ? ring.indexOf(this._active) : ring.length - 1;
+            this.showTab(ring[(cur + dir + ring.length) % ring.length]);
+        };
 
         settings.connectObject('changed::widgets', () => this._build(),
             'changed::home-widgets', () => {
                 if (this._active === 'home')
                     this.showTab('home', true);
             },
-            'changed::shelf-files', () => this._syncBadge(), this);
+            'changed::shelf-files', () => this._syncBadge(),
+            'changed::favorites', () => this._syncTabs(), this);
         island.connectObject('state-changed', (_i, state) => {
             for (const w of this._widgets.values())
                 w.onStateChanged?.(state);
@@ -101,6 +110,11 @@ export class Registry {
                 this._island.expand();
                 this.showTab(this._pageFor(tab));
             },
+            // виджет появился/спрятался на «Главной» (текст песни нашёлся или нет)
+            homeChanged: () => {
+                if (this._active === 'home' && this._island.state === 'expanded')
+                    this.showTab('home', true);
+            },
         };
     }
 
@@ -112,7 +126,10 @@ export class Registry {
             return;
         this._settings.set_strv('seen-widgets', [...seen, ...fresh]);
         const on = this._settings.get_strv('widgets');
-        this._settings.set_strv('widgets', [...on, ...fresh.filter(id => !on.includes(id))]);
+        // виджеты, которым нужен интернет (тексты песен), сами не включаются
+        const auto = fresh.filter(id => !on.includes(id) && !WIDGETS.find(w => w.id === id)?.optIn);
+        if (auto.length)
+            this._settings.set_strv('widgets', [...on, ...auto]);
     }
 
     _build() {
@@ -148,7 +165,8 @@ export class Registry {
             return visible.filter(id => id === 'media' ||
                 (['pomodoro', 'awake'].includes(id) && (this._widgets.get(id).compactPriority?.() ?? 0) > 0)).slice(0, 2);
         }
-        return this._settings.get_strv('home-widgets').filter(id => visible.includes(id)).slice(0, 4);
+        return this._settings.get_strv('home-widgets')
+            .filter(id => visible.includes(id) && !this._widgets.get(id).hideOnHome?.()).slice(0, 4);
     }
 
     _pages() {
@@ -240,6 +258,13 @@ export class Registry {
         if (this._widgets.has('shelf'))
             items.push({id: 'tray', icon: this._icon('droplet-tray-symbolic'), title: 'Полка'});
         items.push({id: 'widgets', icon: 'view-app-grid-symbolic', title: 'Виджеты'});
+        // «Избранное» (как в Droppy): до двух виджетов прямо в пилюле — на расстоянии одного щелчка
+        this._favorites = this._settings.get_strv('favorites')
+            .filter(id => this._widgets.has(id) && id !== 'shelf').slice(0, 2);
+        this._favorites.forEach((id, i) => {
+            const meta = WIDGETS.find(x => x.id === id);
+            items.push({id, icon: meta?.icon ?? 'starred-symbolic', title: meta?.title ?? id, separator: i === 0});
+        });
         items.push({id: 'settings', icon: 'emblem-system-symbolic', title: 'Настройки', separator: true});
         this._tabs.setTabs(items);
         this._syncBadge();
@@ -322,7 +347,7 @@ export class Registry {
             page.scale_x = page.scale_y = 1;
         }
         // отдельный виджет открыт из сетки — подсвечиваем «Виджеты»
-        this._tabs.setActive(['home', 'tray', 'widgets'].includes(id) ? id : 'widgets');
+        this._tabs.setActive(['home', 'tray', 'widgets', ...(this._favorites ?? [])].includes(id) ? id : 'widgets');
         for (const w of this._widgetsOn(id))
             w?.onPageShown?.(true);
         this._island.noteContentResize();
@@ -405,6 +430,7 @@ export class Registry {
         Main.sessionMode.disconnectObject(this);
         this._drop.destroy();
         this._liveWatcher.destroy();
+        this._reminders.destroy();
         this._osd.destroy();
         this._status.destroy();
         this._island.setTabs(null);
@@ -413,5 +439,6 @@ export class Registry {
         this._island.peekProvider = null;
         this._island.onExpand = null;
         this._island.onScroll = null;
+        this._island.onSwipe = null;
     }
 }

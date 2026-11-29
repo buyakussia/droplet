@@ -5,6 +5,10 @@
       <default>['media', 'calendar', 'weather', 'audio', 'shelf', 'clipboard', 'notes', 'pomodoro', 'awake', 'system']</default>
       <summary>Включённые виджеты в порядке показа</summary>
     </key>
+    <key name="favorites" type="as">
+      <default>[]</default>
+      <summary>Избранные виджеты в пилюле навигации (до двух)</summary>
+    </key>
     <key name="seen-widgets" type="as">
       <default>['media', 'calendar', 'audio', 'shelf', 'clipboard', 'notes', 'pomodoro', 'system']</default>
       <summary>Виджеты, о которых капля уже знает (новые включаются сами один раз)</summary>
@@ -66,6 +70,31 @@
       <default>true</default>
       <summary>Звук в конце фокуса и перерыва</summary>
     </key>
+    <key name="reminder-eyes" type="b">
+      <default>false</default>
+      <summary>Напоминание: отдых для глаз каждые 20 минут (правило 20-20-20)</summary>
+    </key>
+    <key name="reminder-water" type="b">
+      <default>false</default>
+      <summary>Напоминание: попить воды каждый час</summary>
+    </key>
+    <key name="reminder-stand" type="b">
+      <default>false</default>
+      <summary>Напоминание: размяться каждые 45 минут</summary>
+    </key>
+    <key name="reminder-custom" type="b">
+      <default>false</default>
+      <summary>Своё напоминание</summary>
+    </key>
+    <key name="reminder-custom-text" type="s">
+      <default>''</default>
+      <summary>Текст своего напоминания</summary>
+    </key>
+    <key name="reminder-custom-every" type="i">
+      <range min="5" max="480"/>
+      <default>30</default>
+      <summary>Своё напоминание: каждые N минут</summary>
+    </key>
     <key name="awake-minutes" type="i">
       <range min="5" max="240"/>
       <default>60</default>
@@ -75,6 +104,34 @@
       <range min="2" max="10"/>
       <default>4</default>
       <summary>Длинный перерыв после стольких фокусов</summary>
+    </key>
+    <key name="expand-delay" type="i">
+      <range min="50" max="2000"/>
+      <default>220</default>
+      <summary>Сколько держать курсор на вырезе до раскрытия, мс</summary>
+    </key>
+    <key name="animation-speed" type="s">
+      <choices><choice value="slow"/><choice value="normal"/><choice value="fast"/><choice value="instant"/></choices>
+      <default>'normal'</default>
+      <summary>Скорость анимации</summary>
+    </key>
+    <key name="notch-width" type="i">
+      <range min="0" max="500"/>
+      <default>0</default>
+      <summary>Наименьшая ширина свёрнутого выреза, пикселей (0 — по содержимому)</summary>
+    </key>
+    <key name="outline" type="b">
+      <default>false</default>
+      <summary>Тонкая обводка выреза (виден на тёмных обоях)</summary>
+    </key>
+    <key name="glass-level" type="i">
+      <range min="5" max="90"/>
+      <default>35</default>
+      <summary>Где чёрное переходит в стекло, % высоты</summary>
+    </key>
+    <key name="show-bubble" type="b">
+      <default>true</default>
+      <summary>Показывать второе событие пузырьком рядом с вырезом</summary>
     </key>
     <key name="expand-on-hover" type="b">
       <default>true</default>
@@ -103,6 +160,35 @@
     <key name="device-activity" type="b">
       <default>true</default>
       <summary>Показывать подключение Bluetooth-устройств и их заряд</summary>
+    </key>
+    <key name="thin-timeline" type="b">
+      <default>false</default>
+      <summary>Тонкая полоска времени в плеере</summary>
+    </key>
+    <key name="event-reminders" type="b">
+      <default>true</default>
+      <summary>Напоминать о событиях календаря за 15 и за 1 минуту</summary>
+    </key>
+    <key name="event-progress" type="b">
+      <default>true</default>
+      <summary>Пока идёт событие — кольцо прогресса в свёрнутом вырезе</summary>
+    </key>
+    <key name="week-start" type="s">
+      <choices><choice value="monday"/><choice value="sunday"/></choices>
+      <default>'monday'</default>
+      <summary>Первый день недели в календаре</summary>
+    </key>
+    <key name="network-activity" type="b">
+      <default>true</default>
+      <summary>Показывать подключение Wi-Fi и VPN</summary>
+    </key>
+    <key name="drive-activity" type="b">
+      <default>true</default>
+      <summary>Показывать подключение флешек и дисков</summary>
+    </key>
+    <key name="capslock-hud" type="b">
+      <default>true</default>
+      <summary>Показывать Caps Lock</summary>
     </key>
     <key name="media-activity" type="b">
       <default>true</default>

@@ -64,6 +64,8 @@ export const Island = GObject.registerClass({
         this.peekProvider = null;   // () => строка для бегущей строки при наведении или null
         this.onScroll = null;
         this.onExpand = null;       // () => перед раскрытием (выбрать вкладку)
+        this.onSwipe = null;        // (±1) => листнуть страницу
+        this.lowPower = false;      // низкий заряд: без «стекла», только чёрное
 
         this._bg = new St.DrawingArea({style_class: 'droplet-bg'});
         this._bg.connect('repaint', area => this._repaint(area));
@@ -118,6 +120,7 @@ export const Island = GObject.registerClass({
         this._t = new Spring(0, SPRING_T);   // 0 — вкладки спрятаны в капле, 1 — отделились
         this._b = new Spring(0, SPRING_B);   // 0 — пузырька нет, 1 — отделился
         this._animator = new Animator(this, dt => this._frame(dt));
+        this._applySpeed();
 
         this.connect('notify::hover', () => this._onHover());
         this.connect('button-release-event', (_a, e) => this._onClick(e));
@@ -125,7 +128,13 @@ export const Island = GObject.registerClass({
         this.connect('key-press-event', (_a, e) => this._onKey(e));
         this.connect('destroy', () => this._onDestroy());
         Main.layoutManager.connectObject('monitors-changed', () => this._kick(true), this);
-        settings.connectObject('changed::shape', () => this._kick(), 'changed::finish', () => this._bg.queue_repaint(), this);
+        settings.connectObject('changed::shape', () => this._kick(),
+            'changed::finish', () => this._bg.queue_repaint(),
+            'changed::outline', () => this._bg.queue_repaint(),
+            'changed::glass-level', () => this._bg.queue_repaint(),
+            'changed::notch-width', () => this._kick(),
+            'changed::show-bubble', () => this._kick(),
+            'changed::animation-speed', () => this._applySpeed(), this);
     }
 
     /** Вызывается после добавления на сцену. */
@@ -379,6 +388,11 @@ export const Island = GObject.registerClass({
             return;
         const prev = this._state;
         this._state = state;
+        // пузырёк втягивается сразу, иначе он на миг торчит сбоку от растущей капли
+        if (state !== 'compact' && this._b.value > 0.3) {
+            this._b.value = 0.3;
+            this._b.velocity = 0;
+        }
         if (prev === 'compact')
             this._setPeek(false);
         if (state === 'compact' && this.hover && !this._settings.get_boolean('expand-on-hover'))
@@ -386,7 +400,7 @@ export const Island = GObject.registerClass({
         // курсор уже на капле, а событие закончилось — раскрываемся, как при обычном наведении
         if (state === 'compact' && this.hover && (prev === 'activity' || prev === 'hud') &&
             this._settings.get_boolean('expand-on-hover') && !this.locked)
-            this._addTimeout('hover-expand', HOVER_EXPAND_DELAY, () => this.hover && this._state === 'compact' && this.expand());
+            this._addTimeout('hover-expand', this._expandDelay(), () => this.hover && this._state === 'compact' && this.expand());
         const layer = n => this[`_${n}`];
         for (const name of LAYERS) {
             if (name === state)
@@ -529,7 +543,7 @@ export const Island = GObject.registerClass({
         default: {
             const [w] = fit(this._compact);
             const grow = this.hover && this._center.child !== this._marquee ? HOVER_GROW : 0;
-            return [w + COMPACT_PAD + grow, this._panel];
+            return [Math.max(w + COMPACT_PAD, this._settings.get_int('notch-width')) + grow, this._panel];
         }
         }
     }
@@ -539,13 +553,32 @@ export const Island = GObject.registerClass({
         this._w.target = w;
         this._h.target = h;
         // растёт — с лёгким «перелётом», как капля; сжимается — без проскока меньше размера
-        for (const [sp, base] of [[this._w, SPRING_W], [this._h, SPRING_H]])
-            sp.damping = sp.target < sp.value - 0.5 ? 2 * Math.sqrt(base.stiffness) * 1.05 : base.damping;
+        for (const sp of [this._w, this._h])
+            sp.damping = sp.target < sp.value - 0.5 ? 2 * Math.sqrt(sp.stiffness) * 1.05 : sp.baseDamping;
         this._m.target = h > this._panel + 2 ? 1 : 0;
         this._t.target = this._state === 'expanded' && this._tabsActor ? 1 : 0;
         this._b.target = this._state === 'compact' && this._bubble.child ? 1 : 0;
         for (const sp of [this._t, this._b])
-            sp.damping = sp.target < sp.value - 0.001 ? 2 * Math.sqrt(sp.stiffness) * 1.05 : (sp === this._t ? SPRING_T : SPRING_B).damping;
+            sp.damping = sp.target < sp.value - 0.001 ? 2 * Math.sqrt(sp.stiffness) * 1.05 : sp.baseDamping;
+        // пузырёк — только если разрешено показывать события рядом с музыкой/таймером
+        if (!this._settings.get_boolean('show-bubble'))
+            this._b.target = 0;
+    }
+
+    _expandDelay() {
+        return this._settings.get_int('expand-delay') || HOVER_EXPAND_DELAY;
+    }
+
+    /** Скорость анимации из настроек: жёсткость растёт как квадрат, затухание — линейно (характер тот же). */
+    _applySpeed() {
+        const f = {slow: 0.75, normal: 1, fast: 1.35, instant: 2}[this._settings.get_string('animation-speed')] ?? 1;
+        const pairs = [[this._w, SPRING_W], [this._h, SPRING_H], [this._m, SPRING_M], [this._t, SPRING_T], [this._b, SPRING_B]];
+        this._speed = f;
+        for (const [sp, base] of pairs) {
+            sp.stiffness = base.stiffness * f * f;
+            sp.baseDamping = base.damping * f;
+            sp.damping = sp.baseDamping;
+        }
     }
 
     _bubbleSize() {
@@ -725,7 +758,9 @@ export const Island = GObject.registerClass({
                 wobble,
                 tabs: this._tabsGeo,
                 floating: this._floating(),
-                finish: this._settings.get_string('finish'),
+                finish: this.lowPower ? 'black' : this._settings.get_string('finish'),
+                glassLevel: this._settings.get_int('glass-level') / 100,
+                outline: this._settings.get_boolean('outline'),
                 color: [0, 0, 0, 1],
             });
         } catch (e) {
@@ -747,11 +782,11 @@ export const Island = GObject.registerClass({
             if ((this._state === 'activity' || this._state === 'hud') &&
                 this._settings.get_boolean('expand-on-hover') && !this.locked) {
                 // курсор пришёл, пока идёт событие, — раскрываемся сразу, без сжатия в свёрнутую
-                this._addTimeout('hover-expand', HOVER_EXPAND_DELAY, () => this.hover && this._state !== 'expanded' && this.expand());
+                this._addTimeout('hover-expand', this._expandDelay(), () => this.hover && this._state !== 'expanded' && this.expand());
             } else if (this._state === 'compact') {
                 // как в Droppy: наведение открывает каплю; без этой настройки — бегущая строка
                 if (this._settings.get_boolean('expand-on-hover') && !this.locked)
-                    this._addTimeout('hover-expand', HOVER_EXPAND_DELAY, () => this.hover && this._state === 'compact' && this.expand());
+                    this._addTimeout('hover-expand', this._expandDelay(), () => this.hover && this._state === 'compact' && this.expand());
                 else
                     this._addTimeout('peek', PEEK_DELAY, () => this._state === 'compact' && this.hover && this._setPeek(true));
             }
@@ -855,8 +890,25 @@ export const Island = GObject.registerClass({
     }
 
     _onScroll(event) {
-        if (this._state === 'expanded')
+        if (this._state === 'expanded') {
+            // горизонтальный жест двумя пальцами листает страницы (Главная · Полка · Виджеты)
+            if (event.get_scroll_direction() === Clutter.ScrollDirection.SMOOTH) {
+                const [dx, dy] = event.get_scroll_delta();
+                if (Math.abs(dx) > Math.abs(dy)) {
+                    this._swipe = (this._swipe ?? 0) + dx;
+                    if (Math.abs(this._swipe) > 4 && GLib.get_monotonic_time() - (this._swipeAt ?? 0) > 450e3) {
+                        this.onSwipe?.(Math.sign(this._swipe));
+                        this._swipeAt = GLib.get_monotonic_time();
+                        this._swipe = 0;
+                    }
+                    return Clutter.EVENT_STOP;
+                }
+            } else if (event.get_scroll_direction() === Clutter.ScrollDirection.LEFT || event.get_scroll_direction() === Clutter.ScrollDirection.RIGHT) {
+                this.onSwipe?.(event.get_scroll_direction() === Clutter.ScrollDirection.RIGHT ? 1 : -1);
+                return Clutter.EVENT_STOP;
+            }
             return Clutter.EVENT_PROPAGATE;
+        }
         const dir = event.get_scroll_direction();
         let delta = 0;
         if (dir === Clutter.ScrollDirection.UP)

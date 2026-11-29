@@ -1,7 +1,11 @@
 // Live Activities, как в Droppy: короткие события в капле сами по себе.
 //   • файл скачан — имя, размер, куда сохранён и зелёная галочка; щелчок — показать в папке;
-//   • Bluetooth-устройство подключилось (наушники, мышь…) — имя и заряд кольцом.
+//   • Bluetooth-устройство подключилось (наушники, мышь…) — имя и заряд кольцом;
+//   • Wi-Fi и VPN подключились / отключились (VPN — с оранжевым временем);
+//   • флешка или диск подключены — имя и свободное место; щелчок — открыть;
+//   • Caps Lock включён / выключен.
 
+import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
@@ -34,8 +38,131 @@ export class LiveWatcher {
         this._addToShelf = addToShelf;
         this._recent = new Map();
         this._pending = new Map();
+        this._started = GLib.get_monotonic_time();
         this._watchDownloads();
         this._watchBluetooth();
+        this._watchNetwork();
+        this._watchDrives();
+        this._watchCapsLock();
+    }
+
+    /** Первые секунды после входа — тишина: всё «подключается» разом. */
+    _quiet() {
+        return GLib.get_monotonic_time() - this._started < 8e6;
+    }
+
+    // ------------------------------------------------------------------ Wi-Fi и VPN
+
+    async _watchNetwork() {
+        let NM;
+        try {
+            NM = (await import('gi://NM')).default;
+        } catch (e) {
+            return;
+        }
+        NM.Client.new_async(null, (_o, res) => {
+            try {
+                this._nm = NM.Client.new_finish(res);
+            } catch (e) {
+                return;
+            }
+            this._nm.connectObject(
+                'active-connection-added', (_c, ac) => this._watchConnection(ac, NM),
+                'active-connection-removed', (_c, ac) => this._connectionGone(ac), this);
+            for (const ac of this._nm.get_active_connections())
+                this._watchConnection(ac, NM, true);
+        });
+    }
+
+    _kind(ac) {
+        const type = ac.get_connection_type?.() ?? '';
+        if (type === '802-11-wireless')
+            return 'wifi';
+        if (type === 'vpn' || type === 'wireguard' || ac.get_vpn?.())
+            return 'vpn';
+        return null;
+    }
+
+    _watchConnection(ac, NM, existing = false) {
+        const kind = this._kind(ac);
+        if (!kind)
+            return;
+        if (existing && kind === 'vpn' && ac.get_state() === NM.ActiveConnectionState.ACTIVATED)
+            ac._dropletSince = GLib.get_monotonic_time();
+        ac.connectObject('notify::state', () => {
+            if (ac.get_state() !== NM.ActiveConnectionState.ACTIVATED || ac._dropletShown)
+                return;
+            ac._dropletShown = true;
+            ac._dropletSince = GLib.get_monotonic_time();
+            if (this._quiet() || !this._settings.get_boolean('network-activity'))
+                return;
+            this._island.showActivity(kind === 'wifi'
+                ? {icon: 'network-wireless-signal-excellent-symbolic', title: ac.get_id(), subtitle: 'Wi-Fi подключён', duration: 2200}
+                : {icon: 'network-vpn-symbolic', title: ac.get_id(), subtitle: 'VPN подключён', duration: 2600,
+                    ring: {check: true, color: [1, 0.62, 0.04]}});
+        }, this);
+    }
+
+    _connectionGone(ac) {
+        ac.disconnectObject(this);
+        const kind = this._kind(ac);
+        if (!kind || this._quiet() || !this._settings.get_boolean('network-activity'))
+            return;
+        let subtitle = kind === 'wifi' ? 'Wi-Fi отключён' : 'VPN отключён';
+        if (kind === 'vpn' && ac._dropletSince) {
+            const min = Math.round((GLib.get_monotonic_time() - ac._dropletSince) / 60e6);
+            subtitle += min >= 1 ? ` · был включён ${min} мин` : '';
+        }
+        this._island.showActivity({
+            icon: kind === 'wifi' ? 'network-wireless-offline-symbolic' : 'network-vpn-disabled-symbolic',
+            title: ac.get_id(), subtitle, duration: 2400,
+        });
+    }
+
+    // ------------------------------------------------------------------ флешки и диски
+
+    _watchDrives() {
+        this._volumes = Gio.VolumeMonitor.get();
+        this._volumes.connectObject('mount-added', (_m, mount) => {
+            if (this._quiet() || !this._settings.get_boolean('drive-activity') || mount.is_shadowed?.())
+                return;
+            const root = mount.get_root();
+            if (!root.get_path())
+                return;   // сетевые и прочие виртуальные
+            let free = '';
+            try {
+                const info = root.query_filesystem_info('filesystem::free', null);
+                free = ` · свободно ${human(info.get_attribute_uint64('filesystem::free'))}`;
+            } catch (e) {}
+            this._island.showActivity({
+                icon: mount.get_symbolic_icon(), title: mount.get_name(), subtitle: `Подключён${free}`,
+                duration: 3000, private: true,
+                onClick: () => Gio.AppInfo.launch_default_for_uri(root.get_uri(), global.create_app_launch_context(0, -1)),
+            });
+        }, 'mount-removed', (_m, mount) => {
+            if (this._quiet() || !this._settings.get_boolean('drive-activity') || !mount.get_root().get_path())
+                return;
+            this._island.showActivity({icon: mount.get_symbolic_icon(), title: mount.get_name(), subtitle: 'Отключён — можно вынимать', duration: 2200});
+        }, this);
+    }
+
+    // ------------------------------------------------------------------ Caps Lock
+
+    _watchCapsLock() {
+        try {
+            this._keymap = Clutter.get_default_backend().get_default_seat().get_keymap();
+        } catch (e) {
+            return;
+        }
+        this._caps = this._keymap.get_caps_lock_state();
+        this._keymap.connectObject('state-changed', () => {
+            const caps = this._keymap.get_caps_lock_state();
+            if (caps === this._caps)
+                return;
+            this._caps = caps;
+            if (this._settings.get_boolean('capslock-hud'))
+                this._island.showActivity({icon: 'input-keyboard-symbolic', title: caps ? 'Caps Lock включён' : 'Caps Lock выключен', duration: 1200});
+        }, this);
     }
 
     // ------------------------------------------------------------------ загрузки
@@ -156,6 +283,12 @@ export class LiveWatcher {
     }
 
     destroy() {
+        this._nm?.disconnectObject(this);
+        for (const ac of this._nm?.get_active_connections() ?? [])
+            ac.disconnectObject(this);
+        this._nm = null;
+        this._volumes?.disconnectObject(this);
+        this._keymap?.disconnectObject(this);
         for (const id of this._pending.values())
             GLib.source_remove(id);
         this._pending.clear();

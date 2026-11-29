@@ -109,6 +109,8 @@
 .droplet-media-progress { spacing: 10px; }
 .droplet-media-progress .droplet-progress { margin-top: 0; height: 7px; border-radius: 4px; background-color: rgba(255,255,255,0.18); }
 .droplet-media-progress .droplet-progress-fill { height: 7px; border-radius: 4px; background-color: rgba(255,255,255,0.72); }
+.droplet-page-media.thin .droplet-media-progress .droplet-progress,
+.droplet-page-media.thin .droplet-media-progress .droplet-progress-fill { height: 3px; border-radius: 2px; }
 .droplet-time { font-size: 9pt; color: rgba(255,255,255,0.6); font-feature-settings: "tnum"; min-width: 32px; }
 .droplet-time-right { text-align: right; }
 .droplet-media-controls { spacing: 0; }
@@ -224,6 +226,7 @@
 .droplet-cal-cell { width: 24px; height: 21px; text-align: center; font-size: 9.5pt; font-weight: bold; color: #fff; border-radius: 99px; padding-top: 2px; }
 .droplet-cal-cell.head { color: rgba(255,255,255,0.45); font-size: 8.5pt; }
 .droplet-cal-cell.weekend { color: rgba(255,255,255,0.5); }
+.droplet-cal-compact { font-weight: bold; font-size: 10pt; color: #ff453a; font-feature-settings: "tnum"; }
 .droplet-cal-cell.today { background-color: #ff453a; color: #fff; }
 
 /* ---------- погода (как в Droppy) */
@@ -292,8 +295,23 @@
 .droplet-pomo-pause { border-radius: 99px; padding: 9px; color: #ff9f0a; background-color: rgba(255,159,10,0.24); }
 .droplet-pomo-pause StIcon { icon-size: 16px; }
 .droplet-pomo-run { spacing: 8px; }
+.droplet-page-pomodoro { spacing: 8px; }
+.droplet-pomo-reminders { spacing: 5px; }
+.droplet-pomo-remlabel { font-size: 8.5pt; color: rgba(255,255,255,0.45); }
+.droplet-pomo-reminder { border-radius: 99px; padding: 3px 9px; color: rgba(255,255,255,0.55); background-color: rgba(255,255,255,0.07); transition-duration: 150ms; }
+.droplet-pomo-reminder:hover { background-color: rgba(255,255,255,0.13); color: #fff; }
+.droplet-pomo-reminder:checked { background-color: rgba(255,159,10,0.2); color: #ff9f0a; }
+.droplet-pomo-reminder-inner { spacing: 4px; font-size: 8.5pt; font-weight: bold; }
+.droplet-pomo-reminder StIcon { icon-size: 11px; }
 .droplet-pomo-runphase { font-size: 9pt; font-weight: bold; color: #ff9f0a; margin-bottom: 8px; margin-right: 4px; }
 .droplet-pomo-big { font-size: 26pt; font-weight: bold; color: #ff9f0a; font-feature-settings: "tnum"; }
+
+/* ---------- текст песни */
+.droplet-page-lyrics { width: 300px; height: 124px; spacing: 6px; padding: 2px 0; }
+.droplet-lyrics-line { font-size: 10.5pt; font-weight: bold; color: rgba(255,255,255,0.32); }
+.droplet-lyrics-line.current { font-size: 13pt; color: #fff; }
+.droplet-lyrics-status { padding-top: 44px; text-align: center; }
+.droplet-grid-icon.lyrics { background-color: #ff2d55; }
 
 /* ---------- не засыпать */
 .droplet-page-awake { width: 300px; spacing: 6px; }

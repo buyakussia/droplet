@@ -1,6 +1,7 @@
 // Список виджетов (вкладок) — для реестра и окна настроек, без зависимостей от GNOME Shell.
 export const WIDGETS = [
     {id: 'media', short: 'Музыка', title: 'Музыка и видео', subtitle: 'Плеер для любого приложения: обложка, прогресс, управление, выбор устройства', icon: 'audio-x-generic-symbolic'},
+    {id: 'lyrics', short: 'Текст', title: 'Текст песни', subtitle: 'Синхронный текст рядом с плеером (с lrclib.net: уходят название трека и исполнитель). Включается вручную', icon: 'format-justify-left-symbolic', optIn: true},
     {id: 'calendar', short: 'Календарь', title: 'Календарь', subtitle: 'Ближайшие события и сетка месяца', icon: 'x-office-calendar-symbolic'},
     {id: 'weather', short: 'Погода', title: 'Погода', subtitle: 'Сейчас и по часам, из приложения «Погода»', icon: 'weather-few-clouds-symbolic'},
     {id: 'audio', short: 'Звук', title: 'Звук', subtitle: 'Устройства вывода и громкость отдельно для каждого приложения', icon: 'audio-speakers-symbolic'},

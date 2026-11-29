@@ -92,6 +92,7 @@ export class Player {
         this.canPrev = unpack(p.get_cached_property('CanGoPrevious')) ?? false;
         this.canSeek = unpack(p.get_cached_property('CanSeek')) ?? false;
         this.shuffle = unpack(p.get_cached_property('Shuffle'));  // null — плеер не поддерживает
+        this.loop = unpack(p.get_cached_property('LoopStatus'));  // None / Track / Playlist или null
         this._trackSettle(status);
         this._onChange(this);
     }
@@ -187,6 +188,13 @@ export class Player {
             new GLib.Variant('(ssv)', [PLAYER, 'Shuffle', new GLib.Variant('b', on)]),
             null, Gio.DBusCallFlags.NONE, 1000, null, null);
         this.shuffle = on;
+    }
+
+    setLoop(status) {
+        this._proxy?.get_connection().call(this.busName, PATH, 'org.freedesktop.DBus.Properties', 'Set',
+            new GLib.Variant('(ssv)', [PLAYER, 'LoopStatus', new GLib.Variant('s', status)]),
+            null, Gio.DBusCallFlags.NONE, 1000, null, null);
+        this.loop = status;
     }
 
     seekTo(us) {

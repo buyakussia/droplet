@@ -17,7 +17,7 @@ export default class DropletPreferences extends ExtensionPreferences {
         // ---------------------------------------------------------------- виджеты
         const group = new Adw.PreferencesGroup({
             title: 'Виджеты',
-            description: 'Включённые виджеты есть на странице «Виджеты». Значок домика — показать на «Главной» (до четырёх рядом). Порядок — стрелками.',
+            description: 'Включённые виджеты есть на странице «Виджеты». Домик — показать на «Главной» (до четырёх рядом). Звёздочка — в избранном, в пилюле навигации (до двух). Порядок — стрелками.',
         });
         page.add(group);
         let rows = [];
@@ -68,6 +68,21 @@ export default class DropletPreferences extends ExtensionPreferences {
                         settings.set_strv('home-widgets', list);
                     });
                     row.add_suffix(home);
+                    const fav = new Gtk.ToggleButton({
+                        icon_name: 'starred-symbolic', valign: Gtk.Align.CENTER, css_classes: ['flat'],
+                        tooltip_text: 'В избранном (в пилюле навигации, до двух)', active: settings.get_strv('favorites').includes(id),
+                    });
+                    fav.connect('toggled', () => {
+                        let list = settings.get_strv('favorites').filter(v => v !== id);
+                        if (fav.active)
+                            list.push(id);
+                        if (list.length > 2) {
+                            fav.active = false;
+                            return;
+                        }
+                        settings.set_strv('favorites', list);
+                    });
+                    row.add_suffix(fav);
                 }
                 move('go-up-symbolic', -1, i > 0);
                 move('go-down-symbolic', 1, i < ids.length - 1);
@@ -119,6 +134,24 @@ export default class DropletPreferences extends ExtensionPreferences {
         settings.bind('panel-solid-with-windows', solid, 'active', 0);
         settings.bind('transparent-panel', solid, 'sensitive', 0);
         look.add(solid);
+        const outline = new Adw.SwitchRow({title: 'Обводка', subtitle: 'Тонкая светлая кромка — вырез виден на тёмных обоях'});
+        settings.bind('outline', outline, 'active', 0);
+        look.add(outline);
+        const glass = Adw.SpinRow.new_with_range(5, 90, 5);
+        glass.title = 'Уровень стекла, %';
+        glass.subtitle = 'Где чёрное переходит в стекло (для отделки «Стекло»)';
+        settings.bind('glass-level', glass, 'value', 0);
+        look.add(glass);
+        const nw = Adw.SpinRow.new_with_range(0, 500, 10);
+        nw.title = 'Ширина свёрнутого выреза';
+        nw.subtitle = 'Наименьшая ширина в пикселях; 0 — по содержимому';
+        settings.bind('notch-width', nw, 'value', 0);
+        look.add(nw);
+        const speed = new Adw.ComboRow({title: 'Скорость анимации', model: Gtk.StringList.new(['Медленно', 'Обычно', 'Быстро', 'Мгновенно'])});
+        const speeds = ['slow', 'normal', 'fast', 'instant'];
+        speed.selected = Math.max(0, speeds.indexOf(settings.get_string('animation-speed')));
+        speed.connect('notify::selected', () => settings.set_string('animation-speed', speeds[speed.selected]));
+        look.add(speed);
 
         // ---------------------------------------------------------------- поведение
         const behavior = new Adw.PreferencesGroup({title: 'Поведение'});
@@ -129,6 +162,13 @@ export default class DropletPreferences extends ExtensionPreferences {
             behavior.add(row);
         };
         sw('expand-on-hover', 'Раскрывать при наведении', 'Иначе — по щелчку. Правый щелчок открывает календарь и уведомления');
+        const delay = Adw.SpinRow.new_with_range(50, 2000, 50);
+        delay.title = 'Задержка раскрытия, мс';
+        delay.subtitle = 'Сколько держать курсор на вырезе, чтобы он раскрылся';
+        settings.bind('expand-delay', delay, 'value', 0);
+        settings.bind('expand-on-hover', delay, 'sensitive', 0);
+        behavior.add(delay);
+        sw('show-bubble', 'Пузырёк второго события', 'Когда играет музыка, таймер и «Не засыпать» показываются пузырьком рядом с вырезом');
         sw('show-notifications', 'Уведомления в капле', 'Коротко показывать новые уведомления');
         sw('replace-banners', 'Вместо баннеров GNOME', 'Не дублировать уведомление стандартным всплывающим окном (оно останется в списке уведомлений)');
         sw('media-activity', 'Новый трек', 'Коротко показывать название при смене трека');
@@ -136,6 +176,11 @@ export default class DropletPreferences extends ExtensionPreferences {
         sw('download-activity', 'Загрузки', 'Коротко показывать файл, который только что скачался');
         sw('downloads-to-shelf', 'Загрузки — на полку', 'Класть каждый скачанный файл на полку');
         sw('device-activity', 'Устройства Bluetooth', 'Наушники, мышь и другие: подключение и заряд');
+        sw('event-reminders', 'Напоминания о событиях', 'За 15 и за 1 минуту до начала — в вырезе, со звуком');
+        sw('event-progress', 'Идущее событие', 'Пока событие идёт — кольцо и «ещё N мин» в свёрнутом вырезе');
+        sw('network-activity', 'Wi-Fi и VPN', 'Подключение и отключение сети и VPN');
+        sw('drive-activity', 'Флешки и диски', 'Подключён — имя и свободное место; щелчок открывает');
+        sw('capslock-hud', 'Caps Lock', 'Коротко показывать, что Caps Lock включён или выключен');
         sw('hud', 'Громкость и яркость в капле', 'Тонкая полоска в капле вместо стандартного окошка GNOME');
 
         const pomo = new Adw.PreferencesGroup({title: 'Таймер Pomodoro'});
@@ -150,6 +195,35 @@ export default class DropletPreferences extends ExtensionPreferences {
         spin('pomodoro-break', 'Перерыв, минут', 1, 60);
         spin('pomodoro-long', 'Длинный перерыв, минут', 1, 90);
         spin('pomodoro-every', 'Длинный перерыв после фокусов', 2, 10);
+
+        const pomoRem = new Adw.PreferencesGroup({title: 'Напоминания', description: 'Срабатывают, только пока вы за компьютером'});
+        page.add(pomoRem);
+        const rsw = (key, title, subtitle) => {
+            const row = new Adw.SwitchRow({title, subtitle});
+            settings.bind(key, row, 'active', 0);
+            pomoRem.add(row);
+        };
+        rsw('reminder-eyes', 'Отдых для глаз', 'Каждые 20 минут — посмотреть вдаль 20 секунд (правило 20-20-20)');
+        rsw('reminder-water', 'Вода', 'Каждый час');
+        rsw('reminder-stand', 'Размяться', 'Каждые 45 минут');
+        rsw('reminder-custom', 'Своё напоминание', null);
+        const ctext = new Adw.EntryRow({title: 'Текст своего напоминания'});
+        settings.bind('reminder-custom-text', ctext, 'text', 0);
+        pomoRem.add(ctext);
+        const cevery = Adw.SpinRow.new_with_range(5, 480, 5);
+        cevery.title = 'Своё напоминание: каждые, минут';
+        settings.bind('reminder-custom-every', cevery, 'value', 0);
+        pomoRem.add(cevery);
+
+        const more = new Adw.PreferencesGroup({title: 'Плеер и календарь'});
+        page.add(more);
+        const thin = new Adw.SwitchRow({title: 'Тонкая полоска времени', subtitle: 'Более тонкая линия прогресса в плеере'});
+        settings.bind('thin-timeline', thin, 'active', 0);
+        more.add(thin);
+        const week = new Adw.ComboRow({title: 'Первый день недели', model: Gtk.StringList.new(['Понедельник', 'Воскресенье'])});
+        week.selected = settings.get_string('week-start') === 'sunday' ? 1 : 0;
+        week.connect('notify::selected', () => settings.set_string('week-start', week.selected ? 'sunday' : 'monday'));
+        more.add(week);
 
         const shelf = new Adw.PreferencesGroup({title: 'Полка файлов'});
         page.add(shelf);

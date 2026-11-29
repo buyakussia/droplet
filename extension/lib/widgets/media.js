@@ -7,7 +7,7 @@ import GLib from 'gi://GLib';
 import St from 'gi://St';
 
 import {PlayerManager} from '../mpris.js';
-import {resolveArt} from '../art.js';
+import {artAccent, resolveArt} from '../art.js';
 import * as Sound from '../sound.js';
 import {vbox} from '../util.js';
 
@@ -54,6 +54,12 @@ export class Equalizer {
         this._timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 200, tick);
     }
 
+    /** Цвет полосок — в тон обложке. */
+    setColor(css) {
+        for (const b of this._bars)
+            b.style = css ? `background-color: ${css};` : null;
+    }
+
     stop() {
         if (this._timer) {
             GLib.source_remove(this._timer);
@@ -82,6 +88,14 @@ export class MediaWidget {
 
         // --- страница
         this.page = vbox({style_class: 'droplet-page-media'});
+        const thin = () => {
+            if (ctx.settings.get_boolean('thin-timeline'))
+                this.page.add_style_class_name('thin');
+            else
+                this.page.remove_style_class_name('thin');
+        };
+        ctx.settings.connectObject('changed::thin-timeline', thin, this);
+        thin();
         const top = new St.BoxLayout({style_class: 'droplet-media-top'});
         this._art = new St.Widget({style_class: 'droplet-art', y_align: Clutter.ActorAlign.CENTER});
         top.add_child(this._art);
@@ -208,7 +222,18 @@ export class MediaWidget {
         }
         const p = this._player;
         if (p && p.shuffle !== null && p.shuffle !== undefined)
-            row('media-playlist-shuffle-symbolic', 'Перемешать', p.shuffle, () => p.setShuffle(!p.shuffle));
+            row('media-playlist-shuffle-symbolic', 'Перемешать', p.shuffle, () => {
+                p.setShuffle(!p.shuffle);
+                this._fillSources();
+            });
+        if (p && p.loop) {
+            const names = {None: 'Повтор: выключен', Playlist: 'Повтор: весь список', Track: 'Повтор: этот трек'};
+            row(p.loop === 'Track' ? 'media-playlist-repeat-song-symbolic' : 'media-playlist-repeat-symbolic',
+                names[p.loop] ?? 'Повтор', p.loop !== 'None', () => {
+                    p.setLoop({None: 'Playlist', Playlist: 'Track', Track: 'None'}[p.loop] ?? 'None');
+                    this._fillSources();
+                });
+        }
         if (!this._sources.get_n_children())
             this._sources.add_child(new St.Label({text: 'Нет плееров', style_class: 'droplet-dim'}));
     }
@@ -283,6 +308,9 @@ export class MediaWidget {
                     return;
                 this._art.style = artStyle(path, 12);
                 this.compactLeading.style = artStyle(path, 6);
+                const accent = artAccent(path);
+                for (const eq of [this._eq, this._pageEq, this._bubbleEq])
+                    eq.setColor(accent);
             }).catch(() => {});
         }
 
@@ -373,6 +401,7 @@ export class MediaWidget {
         if (this._progressTimer)
             GLib.source_remove(this._progressTimer);
         Sound.mixer().disconnectObject(this);
+        this._ctx.settings.disconnectObject(this);
         this._manager.destroy();
         this.compactLeading.destroy();
         this.compactTrailing.destroy();

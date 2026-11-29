@@ -83,14 +83,22 @@ export class StatusWatcher {
     }
 
     _onBattery() {
-        if (!this._settings.get_boolean('show-battery') || !this._prop('IsPresent'))
+        if (!this._prop('IsPresent'))
             return;
         const state = this._prop('State');
         const pct = Math.round(this._prop('Percentage') ?? 0);
+        // низкий заряд: как Low battery mode в Droppy — без «стекла»
+        const low = state === STATE_DISCHARGING && pct <= 20;
+        if (low !== this._island.lowPower) {
+            this._island.lowPower = low;
+            this._island.relayout();
+        }
         const prevState = this._lastState, prevPct = this._lastPct ?? pct;
         this._lastState = state;
         this._lastPct = pct;
         // как в Droppy: справа кольцо с процентом; низкий заряд — красным
+        if (!this._settings.get_boolean('show-battery'))
+            return;
         const show = (icon, title, subtitle, color) => this._island.showActivity({
             icon, title, subtitle, duration: 2800,
             ring: {value: pct / 100, label: `${pct}`, color},

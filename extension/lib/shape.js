@@ -19,7 +19,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
  *   color — [r, g, b, a]; finish — 'black' | 'glass'; floating — форма «остров»
  */
 export function drawDroplet(cr, p) {
-    const {width, height, fillet, morph, radius, wobble, tabs, color, floating, finish, bubble} = p;
+    const {width, height, fillet, morph, radius, wobble, tabs, color, floating, finish, bubble, outline} = p;
     const ears = p.ears ?? fillet;
     const x0 = fillet, x1 = width - fillet;
     const w = x1 - x0;
@@ -33,7 +33,15 @@ export function drawDroplet(cr, p) {
         notchPath(cr, x0, x1, height, m, radius, wobble, ears);
 
     // тело капли: в раскрытом виде низ мягко растворяется, как у Droppy
-    fillBody(cr, color, 0, height, m, finish);
+    fillBody(cr, color, 0, height, m, finish, p.glassLevel ?? 0.35);
+    if (outline) {
+        // тонкая светлая кромка, чтобы чёрный вырез был виден на тёмных обоях
+        cr.setSourceRGBA(1, 1, 1, 0.16);
+        cr.setLineWidth(1);
+        cr.stroke();
+    } else {
+        cr.newPath();
+    }
 
     if (tabs && tabs.w > 2 && tabs.h > 2 && (tabs.alpha ?? 1) > 0.01)
         drawTabs(cr, tabs, height, w);
@@ -149,19 +157,19 @@ function drawTabs(cr, tabs, bottom, w) {
     cr.stroke();
 }
 
-function fillBody(cr, color, top, bottom, m, finish) {
+function fillBody(cr, color, top, bottom, m, finish, level) {
     const [r, g, b, a] = color;
     const k = Math.max(0, Math.min(1, m));
     if (finish === 'glass' && k > 0.02) {
         // «Dynamic Glass»: чёрное у края экрана, ниже переходит в полупрозрачное стекло
         const pat = new Cairo.LinearGradient(0, top, 0, bottom);
         pat.addColorStopRGBA(0, r, g, b, a);
-        pat.addColorStopRGBA(Math.min(0.45, 40 / Math.max(1, bottom - top)), r, g, b, a);
+        pat.addColorStopRGBA(Math.max(0.05, Math.min(0.9, level)), r, g, b, a);
         pat.addColorStopRGBA(1, 0.16, 0.16, 0.18, lerp(a, 0.62, k));
         cr.setSource(pat);
     } else {
         cr.setSourceRGBA(r, g, b, a);
     }
     cr.setFillRule(0);
-    cr.fill();
+    cr.fillPreserve();
 }

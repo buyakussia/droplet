@@ -18,6 +18,7 @@ export class Spring {
         this.velocity = 0;
         this.stiffness = stiffness;
         this.damping = damping;
+        this.baseDamping = damping;
         this.mass = mass;
     }
 
