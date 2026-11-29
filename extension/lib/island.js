@@ -36,11 +36,11 @@ const PEEK_DELAY = 260;
 const BUBBLE_GAP = 6;       // зазор между вырезом и «пузырьком» второго события
 
 // Подобраны под ощущение Dynamic Island: ~0,5 с на раскрытие, лёгкий «перелёт» по высоте.
-const SPRING_W = {stiffness: 190, damping: 21};
-const SPRING_H = {stiffness: 165, damping: 16.5};
+const SPRING_W = {stiffness: 190, damping: 22.5};
+const SPRING_H = {stiffness: 165, damping: 20.5};
 const SPRING_M = {stiffness: 200, damping: 26};
-const SPRING_T = {stiffness: 150, damping: 15};  // вкладки отрываются с заметным «пружинением»
-const SPRING_B = {stiffness: 170, damping: 15};  // пузырёк отделяется от выреза, как капля
+const SPRING_T = {stiffness: 150, damping: 18.5}; // вкладки отрываются с лёгким «пружинением»
+const SPRING_B = {stiffness: 170, damping: 18};   // пузырёк отделяется от выреза, как капля
 
 const LAYERS = ['compact', 'activity', 'hud', 'drop', 'expanded'];
 
@@ -199,6 +199,16 @@ export const Island = GObject.registerClass({
             this._bubble.set_child(null);
         actor?.get_parent()?.remove_child(actor);
         this._bubble.set_child(actor ?? null);
+        this._kick();
+    }
+
+    /** Сменили страницу: содержимое проявится, когда форма дорастёт до нового размера. */
+    revealExpanded() {
+        if (this._state !== 'expanded')
+            return;
+        this._expanded.remove_all_transitions();
+        this._opening = true;
+        this._expanded.opacity = 0;
         this._kick();
     }
 
@@ -394,7 +404,7 @@ export const Island = GObject.registerClass({
             this._b.velocity = 0;
         }
         if (prev === 'compact')
-            this._setPeek(false);
+            this._clearTimeout('peek');
         if (state === 'compact' && this.hover && !this._settings.get_boolean('expand-on-hover'))
             this._addTimeout('peek', PEEK_DELAY, () => this._state === 'compact' && this.hover && this._setPeek(true));
         // курсор уже на капле, а событие закончилось — раскрываемся, как при обычном наведении
@@ -419,23 +429,25 @@ export const Island = GObject.registerClass({
     _fadeIn(layer) {
         layer.remove_all_transitions();
         layer.visible = true;
+        // возвращаемся в свёрнутый вид — бегущую строку убираем без анимации, капля ещё не видна
+        if (layer === this._compact && this._center.child === this._marquee && !this.hover)
+            this._setPeek(false, true);
         layer.set_pivot_point(0.5, 0);
         if (layer === this._expanded) {
             // раскрытая капля проявляется по мере роста формы (см. _apply), чтобы
             // содержимое не показывалось обрезанным, пока вырез ещё узкий
             this._opening = true;
             layer.opacity = 0;
-            layer.scale_x = layer.scale_y = 0.96;
+            layer.scale_x = layer.scale_y = 1;
             return;
         }
+        // только прозрачность: если ещё и масштабировать, надписи заметно «едут»
         layer.opacity = 0;
-        layer.scale_x = layer.scale_y = 0.94;
+        layer.scale_x = layer.scale_y = 1;
         layer.ease({
             opacity: 255,
-            scale_x: 1,
-            scale_y: 1,
-            delay: 110,
-            duration: 320,
+            delay: 90,
+            duration: 260,
             mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
         });
     }
@@ -447,9 +459,8 @@ export const Island = GObject.registerClass({
         layer.set_pivot_point(0.5, 0);
         layer.ease({
             opacity: 0,
-            scale_x: 0.96,
-            scale_y: 0.96,
-            duration: 140,
+            // свёрнутое содержимое уходит быстрее, чтобы не мелькать внутри растущей капли
+            duration: layer === this._compact ? 80 : 140,
             mode: Clutter.AnimationMode.EASE_IN_QUAD,
             onComplete: () => {
                 if (this[`_${this._state}`] !== layer)
@@ -460,7 +471,7 @@ export const Island = GObject.registerClass({
 
     // ------------------------------------------------------------------ «подглядывание»
 
-    _setPeek(on) {
+    _setPeek(on, silent = false) {
         const text = on ? this.peekProvider?.() : null;
         if (GLib.getenv('DROPLET_DEBUG'))
             log(`droplet: peek on=${on} text=${text} state=${this._state}`);
@@ -474,14 +485,27 @@ export const Island = GObject.registerClass({
         this._marqueeLabel.translation_x = 0;
         if (text)
             this._marqueeLabel.text = text;
-        next.opacity = 0;
-        this._center.set_child(next);
-        next.ease({opacity: 255, duration: 220, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
-        if (text)
-            this._addTimeout('marquee', 700, () => this._scrollMarquee());
-        this._kick();
-        // размер нового содержимого известен только после раскладки — пересчитаем ещё раз
-        this._addTimeout('peek-relayout', 60, () => this._kick());
+        // капля не видна в свёрнутом виде (раскрыта/событие) — меняем молча, без анимации
+        if (this._state !== 'compact' || silent) {
+            this._center.remove_all_transitions();
+            this._center.opacity = 255;
+            next.opacity = 255;
+            this._center.set_child(next);
+            return;
+        }
+        // плавная смена: старое гаснет, затем новое проявляется (без пустого кадра)
+        const swap = () => {
+            next.opacity = 255;
+            this._center.set_child(next);
+            this._center.ease({opacity: 255, duration: 160, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+            if (text)
+                this._addTimeout('marquee', 700, () => this._scrollMarquee());
+            this._kick();
+            // размер нового содержимого известен только после раскладки — пересчитаем ещё раз
+            this._addTimeout('peek-relayout', 60, () => this._kick());
+        };
+        this._center.remove_all_transitions();
+        this._center.ease({opacity: 0, duration: 90, mode: Clutter.AnimationMode.EASE_IN_QUAD, onComplete: swap});
     }
 
     /** Бегущая строка: если текст длиннее окна — медленно уезжает влево и возвращается. */
@@ -623,7 +647,7 @@ export const Island = GObject.registerClass({
             if (dt > 0.034)
                 st.slow++;
             if (!busy) {
-                log(`droplet: anim frames=${st.n} slow=${st.slow} maxDt=${Math.round(st.maxDt * 1000)}ms retarget=${Math.round(st.ret / st.n)}us apply=${Math.round(st.app / st.n)}us`);
+                log(`droplet: anim frames=${st.n} slow=${st.slow} maxDt=${Math.round(st.maxDt * 1000)}ms retarget=${Math.round(st.ret / st.n)}us apply=${Math.round(st.app / st.n)}us paint=${Math.round((st.paint ?? 0) / st.n)}us px=${st.px}`);
                 this._dbgFrames = null;
             }
         }
@@ -674,7 +698,11 @@ export const Island = GObject.registerClass({
         const moving = !(this._h.settled && this._m.settled) || this._m.value > 0.01;
         const extra = tabs ? Math.max(0, tabs.y + tabs.h - H) + 4 : 0;
         const totalH = Math.round(H + Math.max(moving ? WOBBLE_ROOM : 0, extra));
-        this.set_position(Math.round(mon.x + (mon.width - totalW) / 2), mon.y);
+        const islandX = Math.round(mon.x + (mon.width - totalW) / 2);
+        // центр экрана в координатах капли: содержимое ставим от него, а не от текущей ширины,
+        // иначе два округления (капли и содержимого) каждый кадр расходятся и надписи дрожат на пиксель
+        const cx = mon.x + mon.width / 2 - islandX;
+        this.set_position(islandX, mon.y);
         this.set_size(totalW, totalH);
         this._bg.set_size(totalW, totalH);
         this._bg.queue_repaint();
@@ -683,10 +711,11 @@ export const Island = GObject.registerClass({
             if (!layer.visible)
                 return;
             const [lw, lh] = this._natural(layer);
-            layer.set_position(Math.round(this._ox + (W - lw) / 2), Math.round(y(lh)));
+            layer.set_position(Math.round(cx - lw / 2), Math.round(y(lh)));
         };
         place(this._compact, lh => (this._panel - lh) / 2);
-        place(this._activity, lh => Math.max(0, (H - lh) / 2));
+        // по конечной высоте: пока капля растёт, событие не «сползает» вниз
+        place(this._activity, lh => Math.max(0, (Math.max(this._panel, this._h.target) - lh) / 2));
         place(this._hud, lh => (this._panel - lh) / 2);
         place(this._drop, () => this._panel + 4);
         place(this._expanded, () => (this._floating() ? 4 : 0));
@@ -695,10 +724,9 @@ export const Island = GObject.registerClass({
         this._content.set_clip(this._ox, 0, W, H);
         if (this._opening) {
             const fit = Math.min(W / Math.max(1, this._w.target), H / Math.max(1, this._h.target));
-            const k = Math.max(0, Math.min(1, (fit - 0.8) / 0.18));
+            const k = Math.max(0, Math.min(1, (fit - 0.62) / 0.34));
             const e = k * k * (3 - 2 * k);
             this._expanded.opacity = Math.round(255 * e);
-            this._expanded.scale_x = this._expanded.scale_y = 0.96 + 0.04 * e;
             if (this._state !== 'expanded' || e >= 1)
                 this._opening = false;
         }
@@ -734,7 +762,7 @@ export const Island = GObject.registerClass({
                 const tt = Math.max(0, Math.min(1, (this._t.value - 0.55) / 0.4));
                 this._tabsActor.opacity = Math.round(255 * tt);
                 this._tabsActor.visible = true;
-                this._tabsActor.set_position(Math.round(this._ox + (W - tabs.tw) / 2), Math.round(tabs.y));
+                this._tabsActor.set_position(Math.round(cx - tabs.tw / 2), Math.round(tabs.y));
             } else {
                 this._tabsActor.visible = false;
             }
@@ -742,9 +770,11 @@ export const Island = GObject.registerClass({
     }
 
     _repaint(area) {
+        const t0 = GLib.get_monotonic_time();
         const [width, height] = area.get_surface_size();
         const cr = area.get_context();
-        const wobble = Math.max(-9, Math.min(9, this._h.velocity * 0.012));
+        // лёгкое «провисание» края в движении — едва заметное, чтобы не казалось рывком
+        const wobble = Math.max(-3, Math.min(3, this._h.velocity * 0.005));
         try {
             drawDroplet(cr, {
                 width,
@@ -769,6 +799,10 @@ export const Island = GObject.registerClass({
                 log(`droplet: repaint ${width}x${height} w=${this._w.value} h=${this._h.value}: ${e.message}`);
         }
         cr.$dispose();
+        if (GLib.getenv('DROPLET_DEBUG') && this._dbgFrames) {
+            this._dbgFrames.paint = (this._dbgFrames.paint ?? 0) + GLib.get_monotonic_time() - t0;
+            this._dbgFrames.px = Math.max(this._dbgFrames.px ?? 0, width * height);
+        }
     }
 
     // ------------------------------------------------------------------ жесты

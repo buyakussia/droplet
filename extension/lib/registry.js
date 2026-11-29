@@ -322,36 +322,56 @@ export class Registry {
         this._active = id;
         if (!this._island.locked)
             this._settings.set_string('active-tab', id);
-        const page = this._pageActor(id);
+        // «Главную» собираем только в момент смены, чтобы не забрать виджет у ещё видимой страницы
+        const page = id === 'home' ? this._home : this._pageActor(id);
         if (!page)
             return;
-        if (this._pageBin.child !== page) {
-            this._pageBin.set_child(null);
-            if (page !== this._home && page.get_parent() === this._home) {
-                // виджет уходит с «Главной» на всю каплю — «Главную» потом соберём заново
-                this._home.remove_child(page);
+        const swap = () => {
+            if (id === 'home')
+                this._fillHome();
+            if (this._pageBin.child !== page) {
+                this._pageBin.set_child(null);
+                if (page !== this._home && page.get_parent() === this._home) {
+                    // виджет уходит с «Главной» на всю каплю — «Главную» потом соберём заново
+                    this._home.remove_child(page);
+                }
+                page.get_parent()?.remove_child(page);
+                if (page !== this._home)
+                    page._dropletPage = false;
+                this._pageBin.set_child(page);
             }
-            page.get_parent()?.remove_child(page);
-            if (page !== this._home)
-                page._dropletPage = false;
-            this._pageBin.set_child(page);
-        }
-        page.remove_all_transitions();
-        page.set_pivot_point(0.5, 0);
-        if (!instant) {
-            page.opacity = 0;
-            page.scale_x = page.scale_y = 0.97;
-            page.ease({opacity: 255, scale_x: 1, scale_y: 1, duration: 260, mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
-        } else {
+            page.remove_all_transitions();
             page.opacity = 255;
             page.scale_x = page.scale_y = 1;
+            this._island.noteContentResize();
+            this._island.relayout();
+        };
+        let old = this._pageBin.child;
+        if (old === page)
+            old = null;   // та же страница («Главная» пересобирается) — без затухания
+        this._pageToken = (this._pageToken ?? 0) + 1;
+        if (instant || !old || (old === page && id !== 'home') || this._island.state !== 'expanded') {
+            swap();
+        } else {
+            // как в Droppy: старая страница гаснет, вырез перетекает, новая проявляется,
+            // когда форма почти доросла (без пустого кадра и без обрезанного содержимого)
+            const token = this._pageToken;
+            old.remove_all_transitions();
+            old.ease({
+                opacity: 0, duration: 90, mode: Clutter.AnimationMode.EASE_IN_QUAD,
+                onComplete: () => {
+                    if (token !== this._pageToken)
+                        return;
+                    old.opacity = 255;
+                    swap();
+                    this._island.revealExpanded();
+                },
+            });
         }
         // отдельный виджет открыт из сетки — подсвечиваем «Виджеты»
         this._tabs.setActive(['home', 'tray', 'widgets', ...(this._favorites ?? [])].includes(id) ? id : 'widgets');
         for (const w of this._widgetsOn(id))
             w?.onPageShown?.(true);
-        this._island.noteContentResize();
-        this._island.relayout();
     }
 
     /** Живые виджеты по важности: первый — в вырезе, второй — пузырьком сбоку. */
