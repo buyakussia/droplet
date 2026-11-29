@@ -19,6 +19,7 @@
 .droplet-activity-icon { icon-size: 26px; color: #fff; }
 .droplet-activity-art { width: 34px; height: 34px; border-radius: 8px; background-color: #2c2c2e; }
 .droplet-activity-title { font-weight: bold; font-size: 10.5pt; color: #fff; }
+.droplet-activity-ring { width: 34px; height: 34px; }
 .droplet-activity-subtitle { font-size: 9.5pt; color: rgba(255,255,255,0.62); }
 
 .droplet-hud { spacing: 12px; padding: 0 12px; height: 26px; }
@@ -35,21 +36,41 @@
 .droplet-drop-label { font-weight: bold; font-size: 10.5pt; color: #fff; }
 
 /* ---------- раскрытая капля */
-.droplet-layout { spacing: 8px; padding: 0 16px 14px 16px; }
-.droplet-head { spacing: 4px; padding-top: 3px; min-height: 24px; }
-.droplet-date { font-weight: bold; font-size: 9pt; color: rgba(255,255,255,0.6); }
-.droplet-head-button { border-radius: 99px; padding: 5px; color: rgba(255,255,255,0.75); transition-duration: 150ms; }
-.droplet-head-button:hover { background-color: rgba(255,255,255,0.12); color: #fff; }
-.droplet-head-button StIcon { icon-size: 15px; }
+.droplet-layout { padding: 12px 20px 16px 20px; }
+.droplet-home { spacing: 16px; }
+.droplet-divider { width: 1px; background-color: rgba(255,255,255,0.1); margin: 4px 0; }
+.droplet-home-empty { padding: 18px 24px; }
 
-/* капелька вкладок (её фон рисуется вместе с каплей) */
+/* страница «Виджеты» */
+.droplet-grid { spacing: 10px; padding: 2px 0; }
+.droplet-grid-row { spacing: 10px; }
+.droplet-grid-item { border-radius: 14px; padding: 8px 4px 6px 4px; width: 76px; transition-duration: 150ms; }
+.droplet-grid-item:hover { background-color: rgba(255,255,255,0.08); }
+.droplet-grid-item StBoxLayout { spacing: 6px; }
+.droplet-grid-icon { icon-size: 22px; width: 22px; height: 22px; padding: 11px; border-radius: 13px; color: #fff; background-color: rgba(255,255,255,0.1); }
+.droplet-grid-icon.media { background-color: #ff375f; }
+.droplet-grid-icon.calendar { background-color: #ff453a; }
+.droplet-grid-icon.audio { background-color: #30b0c7; }
+.droplet-grid-icon.clipboard { background-color: #5e5ce6; }
+.droplet-grid-icon.notes { background-color: #ffcc00; color: #1c1c1e; }
+.droplet-grid-icon.pomodoro { background-color: #ff9f0a; }
+.droplet-grid-icon.system { background-color: #32d74b; }
+.droplet-grid-icon.awake { background-color: #64d2ff; }
+.droplet-grid-icon.weather { background-color: #0a84ff; }
+.droplet-grid-label { font-size: 8.5pt; color: rgba(255,255,255,0.8); max-width: 72px; }
+
+/* стеклянная пилюля навигации (её фон рисуется вместе с каплей) */
 .droplet-tabs { padding: 0; }
-.droplet-tab-box { spacing: 1px; padding: 3px; }
-.droplet-tab-indicator { border-radius: 99px; background-color: rgba(255,255,255,0.16); }
-.droplet-tab { border-radius: 99px; padding: 5px 8px; color: rgba(255,255,255,0.55); transition-duration: 180ms; }
+.droplet-tab-box { spacing: 2px; padding: 4px; }
+.droplet-tab-indicator { border-radius: 99px; background-color: rgba(255,255,255,0.18); }
+.droplet-tab { border-radius: 99px; padding: 6px 11px; color: rgba(255,255,255,0.6); transition-duration: 180ms; }
 .droplet-tab:hover { color: #fff; }
 .droplet-tab:checked { color: #fff; }
-.droplet-tab StIcon { icon-size: 13px; }
+.droplet-tab StIcon { icon-size: 15px; }
+.droplet-tab-inner { spacing: 6px; }
+.droplet-tab-badge { font-size: 8pt; font-weight: bold; color: #fff; min-width: 16px; text-align: center;
+  border-radius: 99px; padding: 0 4px; background-color: rgba(255,255,255,0.22); }
+.droplet-tab-sep { width: 1px; height: 16px; margin: 0 4px; background-color: rgba(255,255,255,0.18); }
 
 .droplet-card-head { spacing: 8px; }
 .droplet-card-icon { icon-size: 16px; color: rgba(255,255,255,0.8); }
@@ -74,23 +95,39 @@
 .droplet-round-button.accent { background-color: rgba(255,107,84,0.22); color: #ff6b54; }
 .droplet-round-button.accent:hover { background-color: rgba(255,107,84,0.32); }
 
-/* ---------- музыка (как в Alcove) */
-.droplet-page-media { width: 300px; spacing: 8px; }
-.droplet-media-top { spacing: 10px; }
-.droplet-art { width: 42px; height: 42px; border-radius: 9px; background-color: #2c2c2e; }
+/* ---------- музыка (как в Droppy) */
+.droplet-page-media { width: 312px; spacing: 10px; }
+.droplet-media-top { spacing: 12px; }
+.droplet-art { width: 48px; height: 48px; border-radius: 11px; background-color: #2c2c2e; }
 .droplet-page-media.idle .droplet-art { background-color: rgba(255,255,255,0.08); }
-.droplet-media-title { font-weight: bold; font-size: 10pt; color: #fff; }
-.droplet-media-artist { font-size: 8.5pt; color: rgba(255,255,255,0.55); }
+.droplet-media-title { font-weight: bold; font-size: 11pt; color: #fff; }
+.droplet-media-artist { font-size: 10pt; color: rgba(255,255,255,0.55); }
+.droplet-eq-bubble { height: 12px; spacing: 2px; }
+.droplet-eq-bubble .droplet-eq-bar { width: 2px; height: 11px; }
+.droplet-eq-page { height: 14px; spacing: 2px; margin-right: 2px; }
+.droplet-eq-page .droplet-eq-bar { width: 2px; height: 12px; background-color: #ff375f; }
 .droplet-media-progress { spacing: 10px; }
-.droplet-media-progress .droplet-progress { margin-top: 0; }
-.droplet-seek:hover { height: 6px; }
-.droplet-time { font-size: 7.5pt; color: rgba(255,255,255,0.45); font-feature-settings: "tnum"; min-width: 30px; }
+.droplet-media-progress .droplet-progress { margin-top: 0; height: 7px; border-radius: 4px; background-color: rgba(255,255,255,0.18); }
+.droplet-media-progress .droplet-progress-fill { height: 7px; border-radius: 4px; background-color: rgba(255,255,255,0.72); }
+.droplet-time { font-size: 9pt; color: rgba(255,255,255,0.6); font-feature-settings: "tnum"; min-width: 32px; }
 .droplet-time-right { text-align: right; }
-.droplet-media-controls { spacing: 10px; }
+.droplet-media-controls { spacing: 0; }
+.droplet-media-button { border-radius: 99px; padding: 6px 8px; color: #fff; transition-duration: 150ms; }
+.droplet-media-button StIcon { icon-size: 22px; }
+.droplet-media-button.big StIcon { icon-size: 28px; }
+.droplet-media-button.side { color: rgba(255,255,255,0.75); }
+.droplet-media-button.side StIcon { icon-size: 18px; }
+.droplet-media-button:hover { background-color: rgba(255,255,255,0.1); color: #fff; }
+.droplet-media-button:active { background-color: rgba(255,255,255,0.18); }
 .droplet-media-outputs { margin-top: 2px; }
 
-/* ---------- звук */
-.droplet-page-audio { width: 300px; }
+/* ---------- звук (как в Droppy) */
+.droplet-page-audio { width: 300px; spacing: 8px; }
+.droplet-audio-head { spacing: 8px; }
+.droplet-audio-head-icon { icon-size: 15px; color: #ff9f0a; }
+.droplet-audio-head-title { font-size: 11pt; font-weight: bold; color: #fff; }
+.droplet-audio-count { font-size: 9pt; font-weight: bold; color: rgba(255,255,255,0.7); min-width: 20px; text-align: center;
+  border-radius: 99px; padding: 1px 6px; background-color: rgba(255,255,255,0.12); }
 .droplet-audio-scroll { max-height: 300px; }
 .droplet-audio-col { spacing: 6px; padding-right: 12px; } /* место под полосу прокрутки */
 .droplet-mixer-row { spacing: 2px; }
@@ -109,47 +146,106 @@
 .droplet-device-check { icon-size: 14px; color: #ff9f6b; }
 
 /* ползунок-пилюля (как в Droppy) */
-.droplet-pill { border-radius: 12px; background-color: rgba(255,255,255,0.08); min-height: 32px; transition-duration: 150ms; }
+.droplet-pill { border-radius: 13px; background-color: rgba(255,255,255,0.08); min-height: 40px; transition-duration: 150ms; }
 .droplet-pill:hover { background-color: rgba(255,255,255,0.11); }
-.droplet-pill-fill { border-radius: 12px; background-color: rgba(255,255,255,0.2); }
-.droplet-pill:active .droplet-pill-fill { background-color: rgba(255,255,255,0.26); }
+.droplet-pill-fill { border-radius: 13px; background-color: rgba(255,255,255,0.26); }
+.droplet-pill:active .droplet-pill-fill { background-color: rgba(255,255,255,0.32); }
 .droplet-pill.master .droplet-pill-fill { background-color: rgba(255,159,107,0.45); }
 .droplet-pill-row { spacing: 10px; padding: 0 14px; }
-.droplet-pill-icon { icon-size: 16px; color: #fff; }
-.droplet-pill-title { font-size: 9pt; font-weight: bold; color: #fff; }
-.droplet-pill-value { font-size: 8.5pt; color: rgba(255,255,255,0.7); font-feature-settings: "tnum"; }
+.droplet-pill-icon { icon-size: 18px; color: #fff; }
+.droplet-pill-title { font-size: 10.5pt; font-weight: bold; color: #fff; }
+.droplet-pill-value { font-size: 9.5pt; font-weight: bold; color: rgba(255,255,255,0.85); font-feature-settings: "tnum"; }
 .droplet-apps { spacing: 6px; }
 
-/* ---------- полка */
-.droplet-page-shelf { width: 304px; spacing: 8px; }
-.droplet-shelf-grid { spacing: 6px; }
-.droplet-shelf-row { spacing: 8px; }
-.droplet-tile { border-radius: 12px; padding: 6px 3px 3px 3px; width: 68px; transition-duration: 150ms; }
-.droplet-tile:hover { background-color: rgba(255,255,255,0.1); }
-.droplet-tile-icon { icon-size: 34px; }
-.droplet-tile-name { font-size: 7.5pt; color: rgba(255,255,255,0.8); margin-top: 3px; width: 62px; text-align: center; }
-.droplet-tile-actions { spacing: 0; margin-top: 2px; }
-.droplet-mini-button { border-radius: 99px; padding: 3px; color: rgba(255,255,255,0.85); }
-.droplet-mini-button:hover { background-color: rgba(255,255,255,0.16); color: #fff; }
-.droplet-mini-button StIcon { icon-size: 12px; }
-.droplet-shelf-empty { text-align: center; padding: 18px 0; }
+/* ---------- полка (как в Droppy) */
+.droplet-page-shelf { width: 400px; spacing: 10px; }
+.droplet-shelf-head { spacing: 8px; }
+.droplet-shelf-title { font-size: 11pt; font-weight: bold; color: #fff; }
+.droplet-shelf-round { border-radius: 99px; padding: 8px; color: rgba(255,255,255,0.85); background-color: rgba(255,255,255,0.13); transition-duration: 150ms; }
+.droplet-shelf-round:hover { background-color: rgba(255,255,255,0.22); color: #fff; }
+.droplet-shelf-round:checked { background-color: #0a84ff; color: #fff; }
+.droplet-shelf-round StIcon { icon-size: 15px; }
+.droplet-shelf-grid { spacing: 8px; }
+.droplet-shelf-row { spacing: 4px; }
+.droplet-tile { border-radius: 14px; padding: 6px 4px; width: 92px; transition-duration: 150ms; }
+.droplet-tile:hover { background-color: rgba(255,255,255,0.08); }
+.droplet-tile:checked { background-color: rgba(10,132,255,0.22); }
+.droplet-tile StBoxLayout { spacing: 3px; }
+.droplet-tile-pic { width: 84px; height: 56px; }
+.droplet-tile-icon { icon-size: 52px; }
+.droplet-tile-check { icon-size: 12px; padding: 3px; border-radius: 99px; color: transparent;
+  background-color: rgba(0,0,0,0.55); border: 1.5px solid rgba(255,255,255,0.8); }
+.droplet-tile-check:checked { color: #fff; background-color: #0a84ff; border-color: #0a84ff; }
+.droplet-tile-name { font-size: 9pt; font-weight: bold; color: #fff; width: 88px; text-align: center; margin-top: 3px; }
+.droplet-tile-meta { font-size: 8pt; color: rgba(255,255,255,0.55); text-align: center; font-feature-settings: "tnum"; }
+.droplet-shelf-empty { spacing: 8px; padding: 14px 0 10px 0; }
+.droplet-shelf-empty-icon { icon-size: 30px; color: rgba(255,255,255,0.45); }
+.droplet-shelf-actions { spacing: 2px; }
+.droplet-shelf-actions-row { spacing: 2px; }
+.droplet-shelf-action { border-radius: 12px; padding: 6px 4px; width: 62px; color: rgba(255,255,255,0.85); transition-duration: 150ms; }
+.droplet-shelf-action:hover { background-color: rgba(255,255,255,0.1); color: #fff; }
+.droplet-shelf-action StBoxLayout { spacing: 4px; }
+.droplet-shelf-action StIcon { icon-size: 16px; padding: 7px; border-radius: 10px; background-color: rgba(255,255,255,0.1); }
+.droplet-shelf-action StLabel { font-size: 7.5pt; }
+.droplet-shelf-extra-row { spacing: 6px; }
+.droplet-shelf-entry { border-radius: 10px; padding: 5px 10px; color: #fff; background-color: rgba(255,255,255,0.1); border: none; box-shadow: none;
+  caret-color: #0a84ff; selection-background-color: rgba(10,132,255,0.6); }
 
-/* ---------- календарь и погода */
-.droplet-page-calendar { width: 300px; spacing: 14px; }
-.droplet-cal-day { min-width: 76px; }
-.droplet-cal-weekday { font-size: 9.5pt; font-weight: bold; color: #ff453a; }
-.droplet-cal-num { font-size: 28pt; font-weight: 300; color: #fff; }
-.droplet-cal-month { font-size: 9.5pt; color: rgba(255,255,255,0.6); }
-.droplet-cal-right { spacing: 10px; }
-.droplet-cal-events { spacing: 8px; }
-.droplet-cal-event { spacing: 8px; }
-.droplet-cal-dot { width: 4px; height: 26px; border-radius: 2px; background-color: #0a84ff; }
-.droplet-cal-title { font-size: 10pt; font-weight: bold; color: #fff; }
-.droplet-cal-time { font-size: 8.5pt; color: rgba(255,255,255,0.55); }
-.droplet-weather { spacing: 8px; background-color: rgba(255,255,255,0.075); border-radius: 14px; padding: 8px 10px; }
-.droplet-weather-icon { icon-size: 22px; }
-.droplet-weather-temp { font-size: 12pt; font-weight: bold; color: #fff; }
-.droplet-weather-place { font-size: 9pt; color: rgba(255,255,255,0.6); }
+/* ---------- календарь (как в Droppy) */
+.droplet-page-calendar { spacing: 18px; }
+.droplet-cal-left { spacing: 8px; width: 190px; }
+.droplet-cal-head { spacing: 5px; }
+.droplet-cal-weekday { font-size: 11pt; font-weight: bold; color: #ff453a; }
+.droplet-cal-daynum { font-size: 11pt; font-weight: bold; color: #fff; }
+.droplet-cal-week { font-size: 10pt; font-weight: bold; color: #ff453a; opacity: 180; }
+.droplet-cal-events { spacing: 6px; }
+.droplet-cal-event { spacing: 8px; border-radius: 9px; padding: 5px 8px 5px 6px; background-color: rgba(10,132,255,0.14); }
+.droplet-cal-bar { width: 3px; border-radius: 2px; background-color: #0a84ff; }
+.droplet-cal-event.orange { background-color: rgba(255,159,10,0.14); }
+.droplet-cal-event.orange .droplet-cal-bar { background-color: #ff9f0a; }
+.droplet-cal-event.purple { background-color: rgba(94,92,230,0.18); }
+.droplet-cal-event.purple .droplet-cal-bar { background-color: #7d7aff; }
+.droplet-cal-event.green { background-color: rgba(48,209,88,0.14); }
+.droplet-cal-event.green .droplet-cal-bar { background-color: #30d158; }
+.droplet-cal-title { font-size: 10pt; font-weight: bold; color: #8fbcff; }
+.droplet-cal-event.orange .droplet-cal-title { color: #ffb35c; }
+.droplet-cal-event.purple .droplet-cal-title { color: #a5a3ff; }
+.droplet-cal-event.green .droplet-cal-title { color: #6be38a; }
+.droplet-cal-time { font-size: 9pt; color: rgba(255,255,255,0.6); }
+.droplet-cal-empty { padding-top: 6px; }
+.droplet-cal-right { spacing: 2px; }
+.droplet-cal-mhead { spacing: 4px; margin-bottom: 2px; }
+.droplet-cal-nav { border-radius: 99px; padding: 4px; color: rgba(255,255,255,0.7); background-color: rgba(255,255,255,0.1); }
+.droplet-cal-nav:hover { background-color: rgba(255,255,255,0.18); color: #fff; }
+.droplet-cal-nav StIcon { icon-size: 11px; }
+.droplet-cal-monthname { font-size: 11pt; font-weight: bold; color: #ff453a; }
+.droplet-cal-grid { spacing: 2px; }
+.droplet-cal-row { spacing: 2px; }
+.droplet-cal-cell { width: 24px; height: 21px; text-align: center; font-size: 9.5pt; font-weight: bold; color: #fff; border-radius: 99px; padding-top: 2px; }
+.droplet-cal-cell.head { color: rgba(255,255,255,0.45); font-size: 8.5pt; }
+.droplet-cal-cell.weekend { color: rgba(255,255,255,0.5); }
+.droplet-cal-cell.today { background-color: #ff453a; color: #fff; }
+
+/* ---------- погода (как в Droppy) */
+.droplet-page-weather { width: 300px; }
+.droplet-wcard { border-radius: 18px; padding: 10px 14px 10px 14px; spacing: 8px;
+  background-gradient-direction: vertical; background-gradient-start: #3f7fd6; background-gradient-end: #6aa6ec; }
+.droplet-wcard.cloudy { background-gradient-start: #4f6d93; background-gradient-end: #7d95b3; }
+.droplet-wcard.gloomy { background-gradient-start: #3d4a5c; background-gradient-end: #5d6b7e; }
+.droplet-wcard.night { background-gradient-start: #0f1d3d; background-gradient-end: #2b3f6b; }
+.droplet-wcard-placebox { spacing: 4px; }
+.droplet-wcard-place { font-size: 10pt; font-weight: bold; color: #fff; }
+.droplet-wcard-arrow { icon-size: 11px; color: #fff; }
+.droplet-wcard-temp { font-size: 32pt; font-weight: 300; color: #fff; }
+.droplet-wcard-icon { icon-size: 20px; color: #fff; }
+.droplet-wcard-sky { font-size: 10pt; font-weight: bold; color: #fff; margin-top: 4px; }
+.droplet-wcard-hilo { font-size: 9pt; font-weight: bold; color: rgba(255,255,255,0.85); }
+.droplet-wcard-hours { spacing: 2px; }
+.droplet-wcard-hour { spacing: 4px; }
+.droplet-wcard-h { font-size: 8.5pt; font-weight: bold; color: rgba(255,255,255,0.8); }
+.droplet-wcard-hicon { icon-size: 16px; color: #fff; }
+.droplet-wcard-ht { font-size: 9pt; font-weight: bold; color: #fff; }
+.droplet-wcard-empty { padding: 18px 8px; text-align: center; }
 
 /* ---------- буфер обмена */
 .droplet-page-clipboard { width: 300px; spacing: 6px; }
@@ -161,45 +257,69 @@
 .droplet-clip-thumb { width: 44px; height: 28px; border-radius: 6px; }
 .droplet-clip-pin { icon-size: 12px; color: #ff9f6b; }
 
-/* ---------- заметки */
-.droplet-page-notes { width: 300px; spacing: 6px; }
-.droplet-notes-sheet { min-height: 96px; border-radius: 14px; padding: 10px 12px; background-color: rgba(255,255,255,0.07); }
-.droplet-notes-sheet:hover { background-color: rgba(255,255,255,0.09); }
-.droplet-notes-entry { padding: 0; background-color: transparent; color: #fff; border: none; box-shadow: none;
-  caret-color: #ff9f6b; selection-background-color: rgba(255,159,107,0.5); min-height: 0; }
+/* ---------- заметки (как в Droppy) */
+.droplet-page-notes { width: 320px; spacing: 6px; }
+.droplet-notes-head { spacing: 6px; }
+.droplet-notes-pill { spacing: 6px; border-radius: 99px; padding: 5px 12px; font-size: 10pt; font-weight: bold; color: #ffd60a;
+  background-color: rgba(255,214,10,0.2); }
+.droplet-notes-pill StIcon { icon-size: 13px; color: #ffd60a; }
+.droplet-notes-button { border-radius: 99px; padding: 8px; color: rgba(255,255,255,0.8); background-color: rgba(255,255,255,0.12); }
+.droplet-notes-button:hover { background-color: rgba(255,255,255,0.2); color: #fff; }
+.droplet-notes-button StIcon { icon-size: 14px; }
+.droplet-notes-date { font-size: 9pt; color: rgba(255,255,255,0.5); }
+.droplet-notes-sheet { min-height: 90px; border-radius: 12px; padding: 6px 4px; }
+.droplet-notes-sheet:hover { background-color: rgba(255,255,255,0.04); }
+.droplet-notes-entry { padding: 0; background-color: transparent; color: #fff; border: none; box-shadow: none; font-size: 10.5pt;
+  caret-color: #ffd60a; selection-background-color: rgba(255,214,10,0.45); min-height: 0; }
 .droplet-notes-entry:focus { background-color: transparent; border: none; box-shadow: none; }
 
 /* ---------- Pomodoro (как в Droppy) */
-.droplet-page-pomodoro { width: 300px; }
-.droplet-pomo-setup { spacing: 8px; }
+.droplet-page-pomodoro { width: 320px; }
+.droplet-pomo-setup { spacing: 6px; }
 .droplet-pomo-chips { spacing: 6px; }
-.droplet-pomo-chip { border-radius: 99px; padding: 3px 12px; font-size: 8.5pt; font-weight: bold; color: rgba(255,255,255,0.65);
-  background-color: rgba(255,255,255,0.08); transition-duration: 150ms; }
-.droplet-pomo-chip:checked { background-color: rgba(255,159,10,0.22); color: #ff9f0a; }
-.droplet-ruler { height: 40px; }
-.droplet-pomo-bottom { spacing: 8px; }
-.droplet-pomo-start { border-radius: 99px; padding: 6px 16px; font-weight: bold; font-size: 9.5pt; color: #ff9f0a;
-  background-color: rgba(255,159,10,0.2); transition-duration: 150ms; }
-.droplet-pomo-start:hover { background-color: rgba(255,159,10,0.3); }
-.droplet-pomo-icon { border-radius: 99px; padding: 7px; color: rgba(255,255,255,0.75); background-color: rgba(255,255,255,0.08); }
-.droplet-pomo-icon:hover { background-color: rgba(255,255,255,0.15); color: #fff; }
-.droplet-pomo-icon StIcon { icon-size: 14px; }
-.droplet-pomo-pause { border-radius: 99px; padding: 8px; color: #ff9f0a; background-color: rgba(255,159,10,0.22); }
-.droplet-pomo-pause StIcon { icon-size: 15px; }
+.droplet-pomo-chip { border-radius: 99px; padding: 4px 13px; font-size: 10pt; font-weight: bold; color: rgba(255,255,255,0.55);
+  background-color: rgba(255,255,255,0.1); transition-duration: 150ms; }
+.droplet-pomo-chip:checked { background-color: rgba(255,159,10,0.24); color: #ff9f0a; }
+.droplet-ruler { height: 46px; }
+.droplet-pomo-bottom { spacing: 8px; margin-top: 2px; }
+.droplet-pomo-start { border-radius: 99px; padding: 7px 18px; font-weight: bold; font-size: 11pt; color: #ff9f0a;
+  background-color: rgba(255,159,10,0.24); transition-duration: 150ms; }
+.droplet-pomo-start:hover { background-color: rgba(255,159,10,0.34); }
+.droplet-pomo-icon { border-radius: 99px; padding: 8px; color: rgba(255,255,255,0.8); background-color: rgba(255,255,255,0.12); }
+.droplet-pomo-icon:hover { background-color: rgba(255,255,255,0.18); color: #fff; }
+.droplet-pomo-icon:checked { background-color: rgba(255,159,10,0.24); color: #ff9f0a; }
+.droplet-pomo-icon StIcon { icon-size: 15px; }
+.droplet-pomo-pause { border-radius: 99px; padding: 9px; color: #ff9f0a; background-color: rgba(255,159,10,0.24); }
+.droplet-pomo-pause StIcon { icon-size: 16px; }
 .droplet-pomo-run { spacing: 8px; }
-.droplet-pomo-runphase { font-size: 8.5pt; font-weight: bold; color: #ff9f0a; margin-bottom: 6px; margin-right: 4px; }
-.droplet-pomo-big { font-size: 22pt; font-weight: bold; color: #ff9f0a; font-feature-settings: "tnum"; }
+.droplet-pomo-runphase { font-size: 9pt; font-weight: bold; color: #ff9f0a; margin-bottom: 8px; margin-right: 4px; }
+.droplet-pomo-big { font-size: 26pt; font-weight: bold; color: #ff9f0a; font-feature-settings: "tnum"; }
 
-/* ---------- система */
-.droplet-page-system { width: 384px; }
-.droplet-stat { background-color: rgba(255,255,255,0.065); border-radius: 13px; padding: 8px 10px; spacing: 5px; }
-.droplet-stat-head { spacing: 6px; }
-.droplet-stat-icon { icon-size: 13px; color: rgba(255,255,255,0.6); }
-.droplet-stat-title { font-size: 8.5pt; color: rgba(255,255,255,0.6); }
-.droplet-stat-value { font-size: 9pt; font-weight: bold; color: #fff; font-feature-settings: "tnum"; }
-.droplet-stat-bar { height: 4px; border-radius: 2px; background-color: rgba(255,255,255,0.12); }
-.droplet-stat-fill { height: 4px; border-radius: 2px; }
-.droplet-stat-sub { font-size: 8pt; color: rgba(255,255,255,0.45); }
+/* ---------- не засыпать */
+.droplet-page-awake { width: 300px; spacing: 6px; }
+.droplet-awake-top { spacing: 8px; }
+.droplet-awake-icon { icon-size: 16px; padding: 8px; border-radius: 99px; color: rgba(255,255,255,0.85); background-color: rgba(255,255,255,0.12); }
+.droplet-awake-big { font-size: 22pt; }
+.droplet-awake-start { text-align: center; }
+.droplet-awake-compact-icon { icon-size: 15px; color: #ff9f0a; }
+.droplet-awake-bubble { icon-size: 13px; color: #ff9f0a; }
+
+/* ---------- система (как в Droppy) */
+.droplet-page-system { width: 330px; spacing: 8px; }
+.droplet-sys-top { spacing: 22px; }
+.droplet-sys-half { spacing: 4px; }
+.droplet-sys-title { font-size: 9pt; font-weight: bold; }
+.droplet-sys-row { spacing: 10px; }
+.droplet-gauge { width: 50px; height: 50px; }
+.droplet-gauge-icon { icon-size: 18px; }
+.droplet-sys-value { font-size: 22pt; font-weight: bold; color: #fff; font-feature-settings: "tnum"; }
+.droplet-sys-unit { font-size: 11pt; font-weight: bold; color: rgba(255,255,255,0.75); margin-bottom: 4px; margin-left: 1px; }
+.droplet-sys-sub { font-size: 9pt; color: rgba(255,255,255,0.55); }
+.droplet-spark { height: 34px; margin-top: 4px; }
+.droplet-sys-chips { spacing: 6px; }
+.droplet-sys-chip { spacing: 5px; border-radius: 99px; padding: 3px 9px; background-color: rgba(255,255,255,0.07); }
+.droplet-sys-chip-title { font-size: 8pt; color: rgba(255,255,255,0.5); }
+.droplet-sys-chip-value { font-size: 8pt; font-weight: bold; color: rgba(255,255,255,0.85); font-feature-settings: "tnum"; }
 
 /* ---------- прозрачная верхняя панель */
 #panel.droplet-transparent { background-color: transparent; }

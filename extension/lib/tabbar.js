@@ -1,5 +1,6 @@
-// Капелька вкладок под раскрытой каплей (как в Droppy).
-// Подсветка активной вкладки перетекает к выбранному значку на пружине.
+// Стеклянная пилюля навигации под раскрытой каплей (как в Droppy):
+// «Главная», «Полка» (со счётчиком файлов), «Виджеты», разделитель, настройки.
+// Подсветка активной кнопки перетекает к выбранному значку на пружине.
 
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
@@ -38,20 +39,36 @@ export const TabBar = GObject.registerClass({
         return this._box.get_preferred_height(forWidth);
     }
 
+    /** @param tabs [{id, icon, title, badge?, separator?}] — separator: черта перед кнопкой */
     setTabs(tabs) {
         this._box.destroy_all_children();
         this._buttons.clear();
-        for (const {id, icon, title} of tabs) {
-            const b = new St.Button({
-                style_class: 'droplet-tab',
-                child: new St.Icon({icon_name: icon}),
-                accessible_name: title,
-                can_focus: true,
-            });
+        this._badges = new Map();
+        for (const {id, icon, title, badge, separator} of tabs) {
+            if (separator)
+                this._box.add_child(new St.Widget({style_class: 'droplet-tab-sep', y_align: Clutter.ActorAlign.CENTER}));
+            const inner = new St.BoxLayout({style_class: 'droplet-tab-inner'});
+            inner.add_child(typeof icon === 'string'
+                ? new St.Icon({icon_name: icon, y_align: Clutter.ActorAlign.CENTER})
+                : new St.Icon({gicon: icon, y_align: Clutter.ActorAlign.CENTER}));
+            const count = new St.Label({style_class: 'droplet-tab-badge', y_align: Clutter.ActorAlign.CENTER, visible: false});
+            inner.add_child(count);
+            const b = new St.Button({style_class: 'droplet-tab', child: inner, accessible_name: title, can_focus: true});
             b.connect('clicked', () => this.emit('activate', id));
             this._box.add_child(b);
             this._buttons.set(id, b);
+            this._badges.set(id, count);
+            this.setBadge(id, badge);
         }
+    }
+
+    /** Число рядом со значком (например, сколько файлов на полке); 0 или пусто — скрыть. */
+    setBadge(id, n) {
+        const l = this._badges?.get(id);
+        if (!l)
+            return;
+        l.visible = Boolean(n);
+        l.text = n ? `${n}` : '';
     }
 
     setActive(id) {

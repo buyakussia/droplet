@@ -45,6 +45,11 @@ export default class DropletExtension extends Extension {
         this._panelStyle = new PanelStyle(this._settings);
         this._island.start();
 
+        // только для автоматических тестов: управление каплей через org.gnome.Shell.Eval
+        if (GLib.getenv('DROPLET_DEBUG')) {
+            global.context.unsafe_mode = true;
+            globalThis.droplet = {island: this._island, registry: this._registry, settings: this._settings};
+        }
         // только для автоматических тестов: режим экрана блокировки
         if (Number(GLib.getenv('DROPLET_TEST_LOCK') ?? 0) > 0) {
             GLib.timeout_add(GLib.PRIORITY_DEFAULT, Number(GLib.getenv('DROPLET_TEST_LOCK')), () => {
@@ -73,6 +78,7 @@ export default class DropletExtension extends Extension {
     disable() {
         this._dateMenu?.container.set_opacity(255);
         this._dateMenu = null;
+        delete globalThis.droplet;
         this._panelStyle?.destroy();
         this._panelStyle = null;
         this._registry?.destroy();

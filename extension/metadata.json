@@ -1,7 +1,7 @@
 {
   "uuid": "droplet@buyakussia.github.io",
   "name": "Droplet",
-  "description": "A fluid, Dynamic-Island-style droplet in place of the clock: media player, audio outputs and per-app volume, file shelf with drag and drop, clipboard, notes, Pomodoro, system stats, calendar and weather — with spring-physics animations.",
+  "description": "A Droppy-style notch in place of the clock: Home / Tray / Widgets pages, media player, calendar, weather, per-app volume, file tray with zip/convert actions, clipboard, notes, Pomodoro, Stay Awake, system stats and Live Activities — with spring-physics animations.",
   "shell-version": [
     "46",
     "47",
@@ -13,7 +13,7 @@
   "settings-schema": "org.gnome.shell.extensions.droplet",
   "gettext-domain": "droplet",
   "url": "https://github.com/buyakussia/droplet",
-  "version-name": "0.2",
+  "version-name": "0.3",
   "session-modes": [
     "user",
     "unlock-dialog"

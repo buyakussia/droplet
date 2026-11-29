@@ -1,4 +1,5 @@
-// Вкладка «Заметки»: маленький блокнот прямо в капле. Текст сохраняется сам.
+// Виджет «Заметки», как в Droppy: жёлтая пилюля «Заметки», справа «копировать» и «очистить»,
+// по центру — когда правили, ниже — сам текст. Сохраняется сам.
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
@@ -15,13 +16,25 @@ export class NotesWidget {
         this._saveId = 0;
 
         this.page = vbox({style_class: 'droplet-page-notes'});
-        const head = new St.BoxLayout({style_class: 'droplet-card-head'});
-        head.add_child(new St.Icon({icon_name: 'document-edit-symbolic', style_class: 'droplet-card-icon'}));
-        head.add_child(new St.Label({text: 'Заметки', style_class: 'droplet-card-title', x_expand: true, y_align: Clutter.ActorAlign.CENTER}));
-        const copy = new St.Button({style_class: 'droplet-chip', label: 'Копировать', can_focus: true});
-        copy.connect('clicked', () => St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, this._entry.text));
-        head.add_child(copy);
+        const head = new St.BoxLayout({style_class: 'droplet-notes-head'});
+        const pill = new St.BoxLayout({style_class: 'droplet-notes-pill', y_align: Clutter.ActorAlign.CENTER});
+        pill.add_child(new St.Icon({icon_name: 'document-edit-symbolic', y_align: Clutter.ActorAlign.CENTER}));
+        pill.add_child(new St.Label({text: 'Заметки', y_align: Clutter.ActorAlign.CENTER}));
+        head.add_child(pill);
+        head.add_child(new St.Widget({x_expand: true}));
+        const round = (icon, tip, fn) => {
+            const b = new St.Button({style_class: 'droplet-notes-button', child: new St.Icon({icon_name: icon}), accessible_name: tip, can_focus: true});
+            b.connect('clicked', fn);
+            head.add_child(b);
+        };
+        round('edit-copy-symbolic', 'Скопировать', () => St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, this._entry.text));
+        round('edit-clear-all-symbolic', 'Очистить', () => {
+            this._entry.text = '';
+        });
         this.page.add_child(head);
+        this._edited = new St.Label({style_class: 'droplet-notes-date', x_align: Clutter.ActorAlign.CENTER});
+        this.page.add_child(this._edited);
+        this._syncEdited();
 
         this._entry = new St.Entry({
             style_class: 'droplet-notes-entry',
@@ -52,7 +65,6 @@ export class NotesWidget {
             return Clutter.EVENT_STOP;
         });
         this.page.add_child(this._sheet);
-        this.page.add_child(new St.Label({text: 'Esc — свернуть каплю', style_class: 'droplet-hint'}));
     }
 
     compactPriority() {
@@ -65,9 +77,17 @@ export class NotesWidget {
         this._saveId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 600, () => {
             this._saveId = 0;
             this._ctx.settings.set_string('notes', this._entry.text);
+            this._ctx.settings.set_int64('notes-edited', GLib.DateTime.new_now_local().to_unix());
+            this._syncEdited();
             return GLib.SOURCE_REMOVE;
         });
         this._ctx.relayout();
+    }
+
+    _syncEdited() {
+        const t = this._ctx.settings.get_int64('notes-edited');
+        this._edited.text = t ? GLib.DateTime.new_from_unix_local(t).format('%-d %B %Y в %H:%M') : '';
+        this._edited.visible = Boolean(t);
     }
 
     onPageShown(shown) {

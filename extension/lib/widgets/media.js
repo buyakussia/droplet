@@ -1,5 +1,5 @@
-// Вкладка «Музыка и видео» (в стиле Alcove): обложка, название, прогресс со временем
-// с обеих сторон, «перемешать», управление и выбор устройства вывода прямо в плеере.
+// Виджет «Музыка и видео», как в Droppy: обложка, название, визуализатор, прогресс
+// «1:03 ━━━ −2:17», внизу — список источников, назад, пауза, вперёд и устройство вывода.
 // В свёрнутой капле — мини-обложка и «живой» эквалайзер, при наведении — бегущая строка.
 
 import Clutter from 'gi://Clutter';
@@ -76,6 +76,9 @@ export class MediaWidget {
         this.compactLeading = new St.Widget({style_class: 'droplet-mini-art', y_align: Clutter.ActorAlign.CENTER});
         this._eq = new Equalizer();
         this.compactTrailing = this._eq.actor;
+        // пузырёк сбоку, когда в вырезе другое событие (таймер)
+        this._bubbleEq = new Equalizer(3, 'droplet-eq droplet-eq-bubble');
+        this.bubble = this._bubbleEq.actor;
 
         // --- страница
         this.page = vbox({style_class: 'droplet-page-media'});
@@ -115,19 +118,24 @@ export class MediaWidget {
         prog.add_child(this._remaining);
         this.page.add_child(prog);
 
-        const ctrl = new St.BoxLayout({style_class: 'droplet-media-controls', x_align: Clutter.ActorAlign.CENTER});
-        const btn = (icon, fn, style = 'droplet-round-button') => {
-            const b = new St.Button({style_class: style, child: new St.Icon({icon_name: icon}), can_focus: true});
+        const ctrl = new St.BoxLayout({style_class: 'droplet-media-controls', x_expand: true});
+        const btn = (icon, fn, style = 'droplet-media-button') => {
+            const b = new St.Button({style_class: style, child: new St.Icon({icon_name: icon}), can_focus: true,
+                x_expand: true, x_align: Clutter.ActorAlign.CENTER});
             b.connect('clicked', fn);
             ctrl.add_child(b);
             return b;
         };
-        this._shuffle = btn('media-playlist-shuffle-symbolic', () => this._player?.setShuffle(!this._player.shuffle), 'droplet-round-button small');
-        this._prev = btn('media-skip-backward-symbolic', () => this._player?.previous());
-        this._play = btn('media-playback-start-symbolic', () => this._player?.playPause(), 'droplet-round-button big');
-        this._next = btn('media-skip-forward-symbolic', () => this._player?.next());
-        this._output = btn('audio-speakers-symbolic', () => this._toggleOutputs(), 'droplet-round-button small');
+        this._list = btn('view-list-bullet-symbolic', () => this._toggleSources(), 'droplet-media-button side');
+        this._prev = btn('media-seek-backward-symbolic', () => this._player?.previous());
+        this._play = btn('media-playback-start-symbolic', () => this._player?.playPause(), 'droplet-media-button big');
+        this._next = btn('media-seek-forward-symbolic', () => this._player?.next());
+        this._output = btn('audio-speakers-symbolic', () => this._toggleOutputs(), 'droplet-media-button side');
         this.page.add_child(ctrl);
+
+        // источники (все плееры) и «перемешать» — по кнопке-списку слева
+        this._sources = vbox({style_class: 'droplet-devices droplet-media-outputs', visible: false});
+        this.page.add_child(this._sources);
 
         // список устройств вывода, раскрывается кнопкой справа
         this._outputs = vbox({style_class: 'droplet-devices droplet-media-outputs', visible: false});
@@ -164,8 +172,50 @@ export class MediaWidget {
             this._fillOutputs();
     }
 
+    _toggleSources() {
+        const show = !this._sources.visible;
+        this._outputs.visible = false;
+        if (show)
+            this._fillSources();
+        this._sources.visible = show;
+        this._ctx.relayout();
+    }
+
+    /** Список плееров: выбрать, каким управлять; плюс «перемешать», если плеер умеет. */
+    _fillSources() {
+        this._sources.destroy_all_children();
+        const row = (icon, text, active, fn) => {
+            const b = new St.Button({style_class: 'droplet-device', can_focus: true, x_expand: true});
+            const box = new St.BoxLayout({x_expand: true, x_align: Clutter.ActorAlign.FILL});
+            box.add_child(new St.Icon({icon_name: icon, style_class: 'droplet-device-icon'}));
+            const label = new St.Label({text, x_expand: true, y_align: Clutter.ActorAlign.CENTER});
+            label.clutter_text.ellipsize = 3;
+            box.add_child(label);
+            box.add_child(new St.Icon({icon_name: 'object-select-symbolic', style_class: 'droplet-device-check', opacity: active ? 255 : 0}));
+            b.set_child(box);
+            if (active)
+                b.add_style_class_name('active');
+            b.connect('clicked', fn);
+            this._sources.add_child(b);
+        };
+        for (const pl of this._manager.players) {
+            const name = pl.identity.charAt(0).toUpperCase() + pl.identity.slice(1);
+            row(pl.playing ? 'media-playback-start-symbolic' : 'media-playback-pause-symbolic',
+                pl.title ? `${name} — ${pl.title}` : name, pl === this._player, () => {
+                    this._manager.pin(pl);
+                    this._toggleSources();
+                });
+        }
+        const p = this._player;
+        if (p && p.shuffle !== null && p.shuffle !== undefined)
+            row('media-playlist-shuffle-symbolic', 'Перемешать', p.shuffle, () => p.setShuffle(!p.shuffle));
+        if (!this._sources.get_n_children())
+            this._sources.add_child(new St.Label({text: 'Нет плееров', style_class: 'droplet-dim'}));
+    }
+
     _toggleOutputs() {
         const show = !this._outputs.visible;
+        this._sources.visible = false;
         if (show)
             this._fillOutputs();
         this._outputs.visible = show;
@@ -219,11 +269,8 @@ export class MediaWidget {
         enable(this._prev, p?.canPrev);
         enable(this._next, p?.canNext);
         enable(this._play, p);
-        this._shuffle.visible = p?.shuffle !== null && p?.shuffle !== undefined;
-        if (p?.shuffle)
-            this._shuffle.add_style_pseudo_class('checked');
-        else
-            this._shuffle.remove_style_pseudo_class('checked');
+        if (this._sources.visible)
+            this._fillSources();
         this.page.remove_style_class_name('idle');
         if (!p)
             this.page.add_style_class_name('idle');
@@ -241,9 +288,11 @@ export class MediaWidget {
 
         if (p?.settled) {
             this._eq.start();
+            this._bubbleEq.start();
             this._pageEq.start();
         } else {
             this._eq.stop();
+            this._bubbleEq.stop();
             this._pageEq.stop();
         }
 
@@ -305,8 +354,8 @@ export class MediaWidget {
         this._shown = shown;
         if (shown)
             this._player?.refreshPosition();
-        else if (this._outputs.visible)
-            this._outputs.visible = false;
+        else
+            this._outputs.visible = this._sources.visible = false;
         this._syncProgress();
         this._updateTimer();
     }
@@ -314,8 +363,8 @@ export class MediaWidget {
     onStateChanged(state) {
         if (state === 'expanded')
             this._player?.refreshPosition();
-        else if (this._outputs.visible)
-            this._outputs.visible = false;
+        else
+            this._outputs.visible = this._sources.visible = false;
         this._syncProgress();
         this._updateTimer();
     }
@@ -327,6 +376,7 @@ export class MediaWidget {
         this._manager.destroy();
         this.compactLeading.destroy();
         this.compactTrailing.destroy();
+        this.bubble.destroy();
         this.page.destroy();
         this.page = null;
     }

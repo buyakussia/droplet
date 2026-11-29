@@ -90,15 +90,18 @@ export class StatusWatcher {
         const prevState = this._lastState, prevPct = this._lastPct ?? pct;
         this._lastState = state;
         this._lastPct = pct;
-        const show = (icon, title, subtitle, accent) => this._island.showActivity({
-            icon, title, subtitle, progress: pct / 100, accent, duration: 2800,
+        // как в Droppy: справа кольцо с процентом; низкий заряд — красным
+        const show = (icon, title, subtitle, color) => this._island.showActivity({
+            icon, title, subtitle, duration: 2800,
+            ring: {value: pct / 100, label: `${pct}`, color},
         });
+        const GREEN = [0.2, 0.84, 0.35], RED = [1, 0.27, 0.23];
         if (state === STATE_CHARGING && prevState !== STATE_CHARGING)
-            show('battery-good-charging-symbolic', `Заряжается · ${pct}%`, null, '#34c759');
+            show('battery-good-charging-symbolic', 'Заряжается', 'Зарядка подключена', GREEN);
         else if (state === STATE_FULL && prevState !== STATE_FULL)
-            show('battery-full-charged-symbolic', 'Полностью заряжено', null, '#34c759');
+            show('battery-full-charged-symbolic', 'Полностью заряжено', 'Можно отключить зарядку', GREEN);
         else if (state === STATE_DISCHARGING && [20, 10, 5].some(l => pct <= l && prevPct > l))
-            show('battery-caution-symbolic', `Низкий заряд · ${pct}%`, 'Подключите зарядку', '#ff453a');
+            show('battery-caution-symbolic', 'Низкий заряд', 'Подключите зарядку', RED);
     }
 
     destroy() {

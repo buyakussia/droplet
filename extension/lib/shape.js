@@ -1,9 +1,9 @@
 import Cairo from 'cairo';
 
-// Форма капли. Рисуется вручную (cairo), чтобы плавно перетекать между
-// «пилюлей в панели» и «каплей, стекающей из панели».
-// Под раскрытой каплей живёт вторая капелька — панель вкладок; пока они близко,
-// между ними тянется жидкая «перемычка», как у отрывающейся капли воды.
+// Форма капли. Рисуется вручную (cairo), чтобы плавно перетекать между свёрнутым
+// и раскрытым видом. Две формы: «вырез» (как у MacBook в Droppy) и «остров».
+// Под раскрытой каплей — стеклянная пилюля навигации; в момент отрыва между ними
+// тянется жидкая «перемычка», как у отрывающейся капли воды.
 
 const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -11,117 +11,155 @@ const lerp = (a, b, t) => a + (b - a) * t;
  * @param {Cairo.Context} cr
  * @param {object} p
  *   width — ширина области рисования; height — высота тела капли;
- *   fillet — запас по бокам под вогнутые скругления;
- *   panel — высота верхней панели;
- *   morph — 0: пилюля внутри панели, 1: капля, вытекающая из панели;
+ *   fillet — запас по бокам под «плечи» выреза;
+ *   morph — 0: свёрнутая, 1: раскрытая;
  *   radius — радиус нижних углов раскрытой капли;
  *   wobble — «провисание» середины нижнего края в движении;
  *   tabs — {x, y, w, h} капелька вкладок или null;
- *   color — [r, g, b, a]
+ *   color — [r, g, b, a]; finish — 'black' | 'glass'; floating — форма «остров»
  */
 export function drawDroplet(cr, p) {
-    const {width, height, fillet, panel, morph, radius, wobble, tabs, color, floating} = p;
+    const {width, height, fillet, morph, radius, wobble, tabs, color, floating, finish, bubble} = p;
+    const ears = p.ears ?? fillet;
     const x0 = fillet, x1 = width - fillet;
     const w = x1 - x0;
     if (w <= 1 || height <= 1)
         return;
     const m = Math.max(0, Math.min(1, morph));
 
-    // «вырез»: пилюля в панели превращается в каплю, прилегающую к верхнему краю;
-    // «остров»: капля всегда парит с отступом и скруглена со всех сторон, как Dynamic Island
-    const inset = floating ? 3 : lerp(3, 0, m);
-    const top = inset;
-    const bottom = height - (floating ? 0 : lerp(inset, 0, m));
+    if (floating)
+        islandPath(cr, x0, x1, height, m, radius, wobble);
+    else
+        notchPath(cr, x0, x1, height, m, radius, wobble, ears);
+
+    // тело капли: в раскрытом виде низ мягко растворяется, как у Droppy
+    fillBody(cr, color, 0, height, m, finish);
+
+    if (tabs && tabs.w > 2 && tabs.h > 2)
+        drawTabs(cr, tabs, height, w);
+    if (bubble)
+        drawBubble(cr, bubble, x1, floating ? 3 : 0, color);
+}
+
+/**
+ * Пузырёк второго события. Пока он близко к вырезу, между ними тянется жидкая перемычка;
+ * у выреза он ещё и «приклеен» к верхнему краю экрана, как сам вырез.
+ */
+function drawBubble(cr, b, edge, top, color) {
+    cr.newPath();
+    cr.arc(b.cx, b.cy, b.r, 0, Math.PI * 2);
+    cr.closePath();
+    const gap = b.cx - b.r - edge;
+    const reach = 5;   // в покое (зазор 6) перемычки нет — только в момент отрыва
+    if (gap < reach) {
+        const k = 1 - Math.max(0, gap) / reach;
+        const neck = Math.max(1.5, b.r * 0.75 * k);
+        const xa = edge - 2, xb = b.cx;
+        const mid = (xa + xb) / 2;
+        cr.moveTo(xa, b.cy - neck * 1.6);
+        cr.curveTo(mid, b.cy - neck * 0.55, mid, b.cy - neck * 0.55, xb, b.cy - neck);
+        cr.lineTo(xb, b.cy + neck);
+        cr.curveTo(mid, b.cy + neck * 0.55, mid, b.cy + neck * 0.55, xa, b.cy + neck * 1.6);
+        cr.closePath();
+    }
+    cr.setFillRule(0);
+    cr.setSourceRGBA(...color);
+    cr.fill();
+}
+
+/**
+ * «Вырез», как в Droppy на MacBook: прилегает к верхнему краю экрана, вверху расходится
+ * вогнутыми «плечами» в край, внизу скруглён. Свёрнутый — узкий, раскрытый — большие радиусы.
+ */
+function notchPath(cr, x0, x1, bottom, m, radius, wobble, fillet) {
+    const w = x1 - x0;
+    const ear = Math.min(fillet, lerp(8, 14, m), bottom / 2);
+    const r = Math.min(lerp(10, radius, m), (bottom - ear) / 1.2, w / 2);
+    cr.newPath();
+    cr.moveTo(x0 - ear, 0);
+    cr.arc(x0 - ear, ear, ear, -Math.PI / 2, 0);          // левое «плечо» уходит в край
+    cr.lineTo(x0, bottom - r);
+    cr.arcNegative(x0 + r, bottom - r, r, Math.PI, Math.PI / 2);
+    // нижний край слегка «провисает» в движении — ощущение жидкости
+    const midY = bottom + wobble;
+    cr.curveTo(x0 + r + (w - 2 * r) * 0.25, midY, x1 - r - (w - 2 * r) * 0.25, midY, x1 - r, bottom);
+    cr.arcNegative(x1 - r, bottom - r, r, Math.PI / 2, 0);
+    cr.lineTo(x1, ear);
+    cr.arc(x1 + ear, ear, ear, Math.PI, Math.PI * 1.5);   // правое «плечо»
+    cr.closePath();
+}
+
+/** «Остров»: парит с отступом сверху и скруглён со всех сторон, как Dynamic Island. */
+function islandPath(cr, x0, x1, height, m, radius, wobble) {
+    const w = x1 - x0;
+    const top = 3, bottom = height;
     const h = bottom - top;
     const pill = Math.min(h, w) / 2;
-    const rTop = Math.min(floating ? lerp(pill, radius, m) : lerp(pill, 0, m), h / 2, w / 2);
+    const rTop = Math.min(lerp(pill, radius, m), h / 2, w / 2);
     const rBottom = Math.min(lerp(pill, radius, m), h / 2, w / 2);
-
-    // вогнутые скругления там, где капля отрывается от нижнего края панели (только «вырез»)
-    const below = bottom - panel;
-    const f = floating ? 0 : Math.max(0, Math.min(fillet, below - rBottom, fillet * m));
-
     cr.newPath();
     cr.moveTo(x0 + rTop, top);
     cr.lineTo(x1 - rTop, top);
-    if (rTop > 0)
-        cr.arc(x1 - rTop, top + rTop, rTop, -Math.PI / 2, 0);
-    if (f > 0.5) {
-        cr.lineTo(x1, panel);
-        cr.lineTo(x1 + f, panel);
-        cr.curveTo(x1 + f * 0.45, panel, x1, panel + f * 0.45, x1, panel + f);
-    }
+    cr.arc(x1 - rTop, top + rTop, rTop, -Math.PI / 2, 0);
     cr.lineTo(x1, bottom - rBottom);
-    if (rBottom > 0)
-        cr.arc(x1 - rBottom, bottom - rBottom, rBottom, 0, Math.PI / 2);
-    // нижний край слегка «провисает» в движении — ощущение жидкости
+    cr.arc(x1 - rBottom, bottom - rBottom, rBottom, 0, Math.PI / 2);
     const midY = bottom + wobble;
-    cr.curveTo(x1 - rBottom - (w - 2 * rBottom) * 0.25, midY,
-        x0 + rBottom + (w - 2 * rBottom) * 0.25, midY,
-        x0 + rBottom, bottom);
-    if (rBottom > 0)
-        cr.arc(x0 + rBottom, bottom - rBottom, rBottom, Math.PI / 2, Math.PI);
-    if (f > 0.5) {
-        cr.lineTo(x0, panel + f);
-        cr.curveTo(x0, panel + f * 0.45, x0 - f * 0.45, panel, x0 - f, panel);
-        cr.lineTo(x0, panel);
-    }
+    cr.curveTo(x1 - rBottom - (w - 2 * rBottom) * 0.25, midY, x0 + rBottom + (w - 2 * rBottom) * 0.25, midY, x0 + rBottom, bottom);
+    cr.arc(x0 + rBottom, bottom - rBottom, rBottom, Math.PI / 2, Math.PI);
     cr.lineTo(x0, top + rTop);
-    if (rTop > 0)
-        cr.arc(x0 + rTop, top + rTop, rTop, Math.PI, Math.PI * 1.5);
+    cr.arc(x0 + rTop, top + rTop, rTop, Math.PI, Math.PI * 1.5);
     cr.closePath();
-
-    // тело капли: в раскрытом виде низ мягко растворяется, как у Droppy
-    fillBody(cr, color, top, bottom, m);
-
-    if (tabs && tabs.w > 2 && tabs.h > 2) {
-        cr.newPath();
-        const r = tabs.h / 2;
-        // капелька вкладок
-        cr.moveTo(tabs.x + r, tabs.y);
-        cr.lineTo(tabs.x + tabs.w - r, tabs.y);
-        cr.arc(tabs.x + tabs.w - r, tabs.y + r, r, -Math.PI / 2, Math.PI / 2);
-        cr.lineTo(tabs.x + r, tabs.y + tabs.h);
-        cr.arc(tabs.x + r, tabs.y + r, r, Math.PI / 2, Math.PI * 1.5);
-        cr.closePath();
-
-        // жидкая перемычка: чем ближе капельки, тем она толще; на расстоянии рвётся
-        const gap = tabs.y - bottom;
-        const reach = 9;   // в покое (зазор 10) перемычки нет — только в момент отрыва
-        if (gap > -tabs.h && gap < reach) {
-            const k = 1 - Math.max(0, gap) / reach;           // 1 — слиты, 0 — оторвались
-            const cx = tabs.x + tabs.w / 2;
-            const neck = Math.max(2, Math.min(tabs.w, w) * 0.22 * k);
-            const spread = neck * 1.9;
-            const yTop = bottom - 1, yBot = tabs.y + 1;
-            const mid = (yTop + yBot) / 2;
-            cr.moveTo(cx - spread, yTop);
-            cr.curveTo(cx - neck * 0.9, yTop, cx - neck * 0.55, mid, cx - neck * 0.6, mid);
-            cr.curveTo(cx - neck * 0.55, mid, cx - neck * 0.9, yBot, cx - spread, yBot);
-            cr.lineTo(cx + spread, yBot);
-            cr.curveTo(cx + neck * 0.9, yBot, cx + neck * 0.55, mid, cx + neck * 0.6, mid);
-            cr.curveTo(cx + neck * 0.55, mid, cx + neck * 0.9, yTop, cx + spread, yTop);
-            cr.closePath();
-        }
-
-        // капелька вкладок — тёмно-серая полупрозрачная, как в Droppy
-        cr.setSourceRGBA(0.16, 0.16, 0.17, 0.92);
-        cr.setFillRule(0); // WINDING: части сливаются в одну фигуру
-        cr.fill();
-    }
 }
 
-function fillBody(cr, color, top, bottom, m) {
+/** Стеклянная пилюля навигации под каплей; в момент отрыва к ней тянется жидкая перемычка. */
+function drawTabs(cr, tabs, bottom, w) {
+    cr.newPath();
+    const r = tabs.h / 2;
+    cr.moveTo(tabs.x + r, tabs.y);
+    cr.lineTo(tabs.x + tabs.w - r, tabs.y);
+    cr.arc(tabs.x + tabs.w - r, tabs.y + r, r, -Math.PI / 2, Math.PI / 2);
+    cr.lineTo(tabs.x + r, tabs.y + tabs.h);
+    cr.arc(tabs.x + r, tabs.y + r, r, Math.PI / 2, Math.PI * 1.5);
+    cr.closePath();
+
+    const gap = tabs.y - bottom;
+    const reach = 9;
+    if (gap > -tabs.h && gap < reach) {
+        const k = 1 - Math.max(0, gap) / reach;
+        const cx = tabs.x + tabs.w / 2;
+        const neck = Math.max(2, Math.min(tabs.w, w) * 0.22 * k);
+        const spread = neck * 1.9;
+        const yTop = bottom - 1, yBot = tabs.y + 1;
+        const mid = (yTop + yBot) / 2;
+        cr.moveTo(cx - spread, yTop);
+        cr.curveTo(cx - neck * 0.9, yTop, cx - neck * 0.55, mid, cx - neck * 0.6, mid);
+        cr.curveTo(cx - neck * 0.55, mid, cx - neck * 0.9, yBot, cx - spread, yBot);
+        cr.lineTo(cx + spread, yBot);
+        cr.curveTo(cx + neck * 0.9, yBot, cx + neck * 0.55, mid, cx + neck * 0.6, mid);
+        cr.curveTo(cx + neck * 0.55, mid, cx + neck * 0.9, yTop, cx + spread, yTop);
+        cr.closePath();
+    }
+    cr.setFillRule(0);
+    cr.setSourceRGBA(0.2, 0.2, 0.22, 0.86);
+    cr.fillPreserve();
+    // тонкая светлая кромка — «стекло»
+    cr.setSourceRGBA(1, 1, 1, 0.12);
+    cr.setLineWidth(1);
+    cr.stroke();
+}
+
+function fillBody(cr, color, top, bottom, m, finish) {
     const [r, g, b, a] = color;
-    const fade = 30 * Math.max(0, Math.min(1, m));
-    if (fade < 1) {
-        cr.setSourceRGBA(r, g, b, a);
-    } else {
+    const k = Math.max(0, Math.min(1, m));
+    if (finish === 'glass' && k > 0.02) {
+        // «Dynamic Glass»: чёрное у края экрана, ниже переходит в полупрозрачное стекло
         const pat = new Cairo.LinearGradient(0, top, 0, bottom);
         pat.addColorStopRGBA(0, r, g, b, a);
-        pat.addColorStopRGBA(Math.max(0, (bottom - top - fade) / (bottom - top)), r, g, b, a);
-        pat.addColorStopRGBA(1, r + 0.07, g + 0.07, b + 0.07, a * 0.86);
+        pat.addColorStopRGBA(Math.min(0.45, 40 / Math.max(1, bottom - top)), r, g, b, a);
+        pat.addColorStopRGBA(1, 0.16, 0.16, 0.18, lerp(a, 0.62, k));
         cr.setSource(pat);
+    } else {
+        cr.setSourceRGBA(r, g, b, a);
     }
     cr.setFillRule(0);
     cr.fill();

@@ -17,7 +17,7 @@ export default class DropletPreferences extends ExtensionPreferences {
         // ---------------------------------------------------------------- виджеты
         const group = new Adw.PreferencesGroup({
             title: 'Виджеты',
-            description: 'Вкладки раскрытой капли. Порядок — стрелками.',
+            description: 'Включённые виджеты есть на странице «Виджеты». Значок домика — показать на «Главной» (до четырёх рядом). Порядок — стрелками.',
         });
         page.add(group);
         let rows = [];
@@ -44,10 +44,31 @@ export default class DropletPreferences extends ExtensionPreferences {
                         list.splice(i + delta, 0, x);
                         const on = settings.get_strv('widgets');
                         settings.set_strv('widgets', list.filter(v => on.includes(v)));
+                        const home = settings.get_strv('home-widgets');
+                        settings.set_strv('home-widgets', list.filter(v => home.includes(v)));
                         fill();
                     });
                     row.add_suffix(b);
                 };
+                if (id !== 'shelf') {
+                    const home = new Gtk.ToggleButton({
+                        icon_name: 'go-home-symbolic', valign: Gtk.Align.CENTER, css_classes: ['flat'],
+                        tooltip_text: 'На «Главной»', active: settings.get_strv('home-widgets').includes(id),
+                    });
+                    home.connect('toggled', () => {
+                        let list = settings.get_strv('home-widgets').filter(v => v !== id);
+                        if (home.active)
+                            list.push(id);
+                        // порядок — как в общем списке; не больше четырёх
+                        list = order().filter(v => list.includes(v));
+                        if (list.length > 4) {
+                            home.active = false;
+                            return;
+                        }
+                        settings.set_strv('home-widgets', list);
+                    });
+                    row.add_suffix(home);
+                }
                 move('go-up-symbolic', -1, i > 0);
                 move('go-down-symbolic', 1, i < ids.length - 1);
                 const sw = new Gtk.Switch({active: enabled.includes(id), valign: Gtk.Align.CENTER});
@@ -69,13 +90,22 @@ export default class DropletPreferences extends ExtensionPreferences {
         page.add(look);
         const shape = new Adw.ComboRow({
             title: 'Форма капли',
-            subtitle: 'Остров парит под краем экрана, как Dynamic Island; вырез прилегает к краю, как на MacBook',
-            model: Gtk.StringList.new(['Остров', 'Вырез']),
+            subtitle: 'Вырез прилегает к краю экрана, как на MacBook; остров парит под краем, как Dynamic Island',
+            model: Gtk.StringList.new(['Вырез', 'Остров']),
         });
-        const ids = ['island', 'notch'];
+        const ids = ['notch', 'island'];
         shape.selected = Math.max(0, ids.indexOf(settings.get_string('shape')));
         shape.connect('notify::selected', () => settings.set_string('shape', ids[shape.selected]));
         look.add(shape);
+        const finish = new Adw.ComboRow({
+            title: 'Отделка',
+            subtitle: 'Стекло: чёрное у края экрана, ниже — полупрозрачное',
+            model: Gtk.StringList.new(['Чёрная', 'Стекло']),
+        });
+        const finishes = ['black', 'glass'];
+        finish.selected = Math.max(0, finishes.indexOf(settings.get_string('finish')));
+        finish.connect('notify::selected', () => settings.set_string('finish', finishes[finish.selected]));
+        look.add(finish);
         const transp = new Adw.SwitchRow({
             title: 'Прозрачная верхняя панель',
             subtitle: 'В том числе когда приложение развёрнуто на весь экран',
@@ -103,6 +133,9 @@ export default class DropletPreferences extends ExtensionPreferences {
         sw('replace-banners', 'Вместо баннеров GNOME', 'Не дублировать уведомление стандартным всплывающим окном (оно останется в списке уведомлений)');
         sw('media-activity', 'Новый трек', 'Коротко показывать название при смене трека');
         sw('show-battery', 'Батарея', 'Зарядка, полный заряд и низкий заряд');
+        sw('download-activity', 'Загрузки', 'Коротко показывать файл, который только что скачался');
+        sw('downloads-to-shelf', 'Загрузки — на полку', 'Класть каждый скачанный файл на полку');
+        sw('device-activity', 'Устройства Bluetooth', 'Наушники, мышь и другие: подключение и заряд');
         sw('hud', 'Громкость и яркость в капле', 'Тонкая полоска в капле вместо стандартного окошка GNOME');
 
         const pomo = new Adw.PreferencesGroup({title: 'Таймер Pomodoro'});

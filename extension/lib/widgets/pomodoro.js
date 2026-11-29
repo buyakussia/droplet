@@ -1,5 +1,5 @@
-// Вкладка «Таймер Pomodoro» в стиле Droppy.
-//   Стоит: «Фокус / Перерыв», шкала-линейка для выбора минут, «Старт» и большой оранжевый отсчёт.
+// Виджет «Таймер Pomodoro», как в Droppy.
+//   Стоит: «Фокус … Перерыв», шкала-линейка, «Запустить», звук, «по умолчанию» и большой оранжевый отсчёт.
 //   Идёт:  плоская строка — пауза, отмена, «Фокус 24:58».
 // В свёрнутой капле — кольцо прогресса и оранжевое время; по окончании — звук и событие.
 
@@ -10,6 +10,7 @@ import St from 'gi://St';
 import {vbox} from '../util.js';
 
 const ORANGE = [1, 0.62, 0.04];
+const STEP = 9;   // пикселей на минуту на шкале
 const PHASES = {
     focus: {title: 'Фокус', key: 'pomodoro-focus', min: 5, max: 60},
     break: {title: 'Перерыв', key: 'pomodoro-break', min: 1, max: 30},
@@ -21,7 +22,7 @@ function fmt(sec) {
     return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 }
 
-function ring(size, getFrac) {
+export function ring(size, getFrac, color = ORANGE) {
     const area = new St.DrawingArea({width: size, height: size, y_align: Clutter.ActorAlign.CENTER});
     area.connect('repaint', a => {
         const cr = a.get_context();
@@ -35,7 +36,7 @@ function ring(size, getFrac) {
         cr.stroke();
         const frac = getFrac();
         if (frac > 0) {
-            cr.setSourceRGBA(...ORANGE, 1);
+            cr.setSourceRGBA(...color, 1);
             cr.arc(w / 2, h / 2, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
             cr.stroke();
         }
@@ -44,8 +45,8 @@ function ring(size, getFrac) {
     return area;
 }
 
-/** Шкала-линейка: деления по минутам, подписи через 5, оранжевый указатель. Тянуть, щёлкать, крутить. */
-class Ruler {
+/** Шкала-линейка, как в Droppy: деления по минутам, подписи через 5, выбранное — в центре. Тянуть, щёлкать, крутить. */
+export class Ruler {
     constructor(onChange) {
         this._onChange = onChange;
         this._min = 5;
@@ -64,6 +65,7 @@ class Ruler {
             return Clutter.EVENT_STOP;
         });
         this.actor.connect('button-release-event', () => {
+            this._release();
             this._grab?.dismiss();
             this._grab = null;
             return Clutter.EVENT_STOP;
@@ -87,17 +89,33 @@ class Ruler {
         this.actor.queue_repaint();
     }
 
+    // шкала прокручивается: выбранное значение всегда в центре, деление — STEP пикселей
     _x(v, w) {
-        const pad = 12;
-        return pad + (w - 2 * pad) * (v - this._min) / (this._max - this._min);
+        return w / 2 + (v - this._value) * STEP;
     }
 
     _fromEvent(e) {
         const [x] = e.get_coords();
         const [ax] = this.actor.get_transformed_position();
-        const w = this.actor.width, pad = 12;
-        const v = Math.round(this._min + (x - ax - pad) / (w - 2 * pad) * (this._max - this._min));
-        this._set(v);
+        if (this._dragX === undefined) {
+            this._dragX = x;
+            this._dragValue = this._value;
+            this._dragMoved = false;
+            return;
+        }
+        const dx = x - this._dragX;
+        if (Math.abs(dx) > 3)
+            this._dragMoved = true;
+        if (this._dragMoved)
+            this._set(Math.round(this._dragValue - dx / STEP));
+        this._clickX = x - ax;
+    }
+
+    _release() {
+        // простой щелчок по шкале — выбрать деление под курсором
+        if (this._dragX !== undefined && !this._dragMoved && this._clickX !== undefined)
+            this._set(Math.round(this._value + (this._clickX - this.actor.width / 2) / STEP));
+        this._dragX = this._clickX = undefined;
     }
 
     _set(v) {
@@ -112,33 +130,36 @@ class Ruler {
     _paint(a) {
         const cr = a.get_context();
         const [w, h] = a.get_surface_size();
-        const labelStep = this._max - this._min > 30 ? 5 : 5;
+        const base = h - 8;
         for (let v = this._min; v <= this._max; v++) {
             const x = Math.round(this._x(v, w)) + 0.5;
-            const major = v % labelStep === 0;
-            const near = Math.abs(v - this._value);
-            const alpha = near === 0 ? 1 : Math.max(0.22, 0.75 - near * 0.05);
-            cr.setSourceRGBA(...(near === 0 ? ORANGE : [1, 1, 1]), alpha);
-            cr.setLineWidth(near === 0 ? 2 : 1);
-            cr.moveTo(x, h - (major ? 18 : 12));
-            cr.lineTo(x, h - 4);
+            if (x < 2 || x > w - 2)
+                continue;
+            // к краям шкала гаснет, как барабан
+            const fade = Math.max(0, 1 - Math.abs(x - w / 2) / (w / 2));
+            const sel = v === this._value;
+            const major = v % 5 === 0;
+            cr.setSourceRGBA(...(sel ? [1, 1, 1] : ORANGE), sel ? 1 : 0.25 + 0.65 * fade);
+            cr.setLineWidth(sel ? 2.5 : 1.6);
+            cr.moveTo(x, base - (sel ? 22 : 16));
+            cr.lineTo(x, base);
             cr.stroke();
             if (major) {
-                cr.selectFontFace('Sans', 0, v === this._value ? 1 : 0);
-                cr.setFontSize(10);
+                cr.selectFontFace('Sans', 0, 1);
+                cr.setFontSize(11);
                 const t = String(v);
                 const ext = cr.textExtents(t);
-                cr.setSourceRGBA(...(v === this._value ? ORANGE : [1, 1, 1]), v === this._value ? 1 : 0.5);
-                cr.moveTo(x - ext.width / 2 - ext.xBearing, 11);
+                cr.setSourceRGBA(...(sel ? [1, 1, 1] : ORANGE), sel ? 1 : 0.3 + 0.6 * fade);
+                cr.moveTo(x - ext.width / 2 - ext.xBearing, 12);
                 cr.showText(t);
             }
         }
-        // указатель-треугольник
-        const x = this._x(this._value, w);
+        // указатель-треугольник под выбранным делением
+        const x = w / 2;
         cr.setSourceRGBA(...ORANGE, 1);
-        cr.moveTo(x - 4, h);
-        cr.lineTo(x + 4, h);
-        cr.lineTo(x, h - 5);
+        cr.moveTo(x - 5, h);
+        cr.lineTo(x + 5, h);
+        cr.lineTo(x, h - 6);
         cr.closePath();
         cr.fill();
         cr.$dispose();
@@ -161,13 +182,15 @@ export class PomodoroWidget {
         this.compactLeading = ring(16, () => this._frac());
         this._compactTime = new St.Label({style_class: 'droplet-pomo-compact', y_align: Clutter.ActorAlign.CENTER});
         this.compactTrailing = this._compactTime;
+        // пузырёк сбоку, когда в вырезе музыка
+        this.bubble = ring(18, () => this._frac());
 
         // --- страница
         this.page = vbox({style_class: 'droplet-page-pomodoro'});
 
         // настройка (таймер стоит)
         this._setup = vbox({style_class: 'droplet-pomo-setup'});
-        this._chips = new St.BoxLayout({style_class: 'droplet-pomo-chips', x_align: Clutter.ActorAlign.CENTER});
+        this._chips = new St.BoxLayout({style_class: 'droplet-pomo-chips', x_expand: true});
         this._setup.add_child(this._chips);
         this._ruler = new Ruler(v => {
             this._ctx.settings.set_int(PHASES[this._phase].key, v);
@@ -176,12 +199,23 @@ export class PomodoroWidget {
         });
         this._setup.add_child(this._ruler.actor);
         const bottom = new St.BoxLayout({style_class: 'droplet-pomo-bottom'});
-        this._start = new St.Button({style_class: 'droplet-pomo-start', label: 'Старт', can_focus: true, y_align: Clutter.ActorAlign.CENTER});
+        this._start = new St.Button({style_class: 'droplet-pomo-start', label: 'Запустить', can_focus: true, y_align: Clutter.ActorAlign.CENTER});
         this._start.connect('clicked', () => this._toggle());
         bottom.add_child(this._start);
-        const reset = new St.Button({style_class: 'droplet-pomo-icon', child: new St.Icon({icon_name: 'view-refresh-symbolic'}), can_focus: true, y_align: Clutter.ActorAlign.CENTER});
-        reset.connect('clicked', () => this._reset());
+        // звук в конце: оранжевый — включён
+        this._soundBtn = new St.Button({style_class: 'droplet-pomo-icon sound', child: new St.Icon({icon_name: 'audio-volume-high-symbolic'}), can_focus: true, y_align: Clutter.ActorAlign.CENTER, accessible_name: 'Звук в конце'});
+        this._soundBtn.connect('clicked', () => this._ctx.settings.set_boolean('pomodoro-sound', !this._ctx.settings.get_boolean('pomodoro-sound')));
+        bottom.add_child(this._soundBtn);
+        // вернуть длительность по умолчанию (25 / 5 мин)
+        const reset = new St.Button({style_class: 'droplet-pomo-icon', child: new St.Icon({icon_name: 'alarm-symbolic'}), can_focus: true, y_align: Clutter.ActorAlign.CENTER, accessible_name: 'По умолчанию'});
+        reset.connect('clicked', () => {
+            const key = PHASES[this._phase].key;
+            this._ctx.settings.reset(key);
+            this._left = this._duration(this._phase);
+            this._sync();
+        });
         bottom.add_child(reset);
+        this._ctx.settings.connectObject('changed::pomodoro-sound', () => this._syncSound(), this);
         bottom.add_child(new St.Widget({x_expand: true}));
         this._bigTime = new St.Label({style_class: 'droplet-pomo-big', y_align: Clutter.ActorAlign.CENTER});
         bottom.add_child(this._bigTime);
@@ -204,6 +238,16 @@ export class PomodoroWidget {
         this.page.add_child(this._runRow);
 
         this._sync();
+        this._syncSound();
+    }
+
+    _syncSound() {
+        const on = this._ctx.settings.get_boolean('pomodoro-sound');
+        this._soundBtn.child.icon_name = on ? 'audio-volume-high-symbolic' : 'audio-volume-muted-symbolic';
+        if (on)
+            this._soundBtn.add_style_pseudo_class('checked');
+        else
+            this._soundBtn.remove_style_pseudo_class('checked');
     }
 
     _duration(phase) {
@@ -221,8 +265,9 @@ export class PomodoroWidget {
         return total ? 1 - this._remaining() / total : 0;
     }
 
+    // как в Droppy: музыка остаётся в вырезе, таймер тогда уходит в пузырёк сбоку
     compactPriority() {
-        return this._running ? 120 : 0;
+        return this._running ? 90 : 0;
     }
 
     _toggle() {
@@ -271,7 +316,8 @@ export class PomodoroWidget {
         this._paused = false;
         this._endAt = GLib.get_monotonic_time() + this._left * 1e6;
         try {
-            global.display.get_sound_player().play_from_theme('complete', 'Pomodoro', null);
+            if (this._ctx.settings.get_boolean('pomodoro-sound'))
+                global.display.get_sound_player().play_from_theme('complete', 'Pomodoro', null);
         } catch (e) {}
         this._ctx.island.showActivity({
             icon: 'alarm-symbolic',
@@ -321,6 +367,8 @@ export class PomodoroWidget {
             this._chips.destroy_all_children();
             for (const [id, label] of [['focus', 'Фокус'], ['break', 'Перерыв']]) {
                 const on = id === this._phase || (id === 'break' && this._phase === 'long');
+                if (id === 'break')
+                    this._chips.add_child(new St.Widget({x_expand: true}));
                 const b = new St.Button({style_class: 'droplet-pomo-chip', label, can_focus: true});
                 if (on)
                     b.add_style_pseudo_class('checked');
@@ -330,13 +378,16 @@ export class PomodoroWidget {
             this._ruler.setRange(ph.min, ph.max, this._ctx.settings.get_int(ph.key));
         }
         this.compactLeading.queue_repaint();
+        this.bubble.queue_repaint();
     }
 
     destroy() {
+        this._ctx.settings.disconnectObject(this);
         if (this._timer)
             GLib.source_remove(this._timer);
         this.compactLeading.destroy();
         this.compactTrailing.destroy();
+        this.bubble.destroy();
         this.page.destroy();
     }
 }

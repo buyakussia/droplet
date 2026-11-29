@@ -1,5 +1,5 @@
-// Вкладка «Звук»: общая громкость, устройства вывода (колонки, наушники, HDMI, Bluetooth)
-// и громкость отдельно для каждого играющего приложения. Микшер — тот же, что в меню GNOME.
+// Виджет «Звук», как в Droppy: заголовок со счётчиком, ползунки-пилюли — общая громкость
+// и отдельно каждое играющее приложение; ниже — устройства вывода. Микшер — тот же, что в меню GNOME.
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
@@ -26,6 +26,12 @@ export class AudioWidget {
         const hold = on => ctx.island.holdOpen(on);
 
         this.page = vbox({style_class: 'droplet-page-audio'});
+        const head = new St.BoxLayout({style_class: 'droplet-audio-head'});
+        head.add_child(new St.Icon({icon_name: 'audio-volume-high-symbolic', style_class: 'droplet-audio-head-icon', y_align: Clutter.ActorAlign.CENTER}));
+        head.add_child(new St.Label({text: 'Звук', style_class: 'droplet-audio-head-title', x_expand: true, y_align: Clutter.ActorAlign.CENTER}));
+        this._count = new St.Label({style_class: 'droplet-audio-count', y_align: Clutter.ActorAlign.CENTER});
+        head.add_child(this._count);
+        this.page.add_child(head);
         const scroll = new St.ScrollView({style_class: 'droplet-audio-scroll', hscrollbar_policy: St.PolicyType.NEVER, vscrollbar_policy: St.PolicyType.AUTOMATIC, overlay_scrollbars: true});
         const col = vbox({style_class: 'droplet-audio-col'});
         scroll.set_child(col);
@@ -40,14 +46,12 @@ export class AudioWidget {
         this._master.actor.add_style_class_name('master');
         col.add_child(this._master.actor);
 
+        this._appsBox = vbox({style_class: 'droplet-apps'});
+        col.add_child(this._appsBox);
+
         col.add_child(new St.Label({text: 'Выход', style_class: 'droplet-section'}));
         this._devices = vbox({style_class: 'droplet-devices'});
         col.add_child(this._devices);
-
-        this._appsTitle = new St.Label({text: 'Приложения', style_class: 'droplet-section'});
-        col.add_child(this._appsTitle);
-        this._appsBox = vbox({style_class: 'droplet-apps'});
-        col.add_child(this._appsBox);
 
         this._control.connectObject(
             'state-changed', () => this._sync(),
@@ -130,10 +134,8 @@ export class AudioWidget {
             this._appsBox.add_child(pill.actor);
             this._apps.set(stream.get_id(), {stream, pill});
         }
-        const has = this._apps.size > 0;
-        this._appsTitle.visible = true;
-        if (!has)
-            this._appsBox.add_child(new St.Label({text: 'Сейчас ничего не играет', style_class: 'droplet-dim'}));
+        this._count.text = `${this._apps.size + 1}`;
+        this._appsBox.visible = this._apps.size > 0;
         this._ctx.relayout();
     }
 

@@ -236,8 +236,21 @@ export class PlayerManager {
     }
 
     _remove(name) {
+        if (this._pinned === this._players.get(name))
+            this._pinned = null;
         this._players.get(name)?.destroy();
         this._players.delete(name);
+        this._onChange(this.active);
+    }
+
+    /** Все плееры с треком. */
+    get players() {
+        return [...(this._players?.values() ?? [])].filter(p => p.hasTrack);
+    }
+
+    /** Выбранный вручную плеер главнее, пока он сам не исчезнет или не начнёт играть другой. */
+    pin(player) {
+        this._pinned = player;
         this._onChange(this.active);
     }
 
@@ -247,6 +260,9 @@ export class PlayerManager {
      */
     get active() {
         const list = [...(this._players?.values() ?? [])].filter(p => p.hasTrack);
+        const pinned = this._pinned && list.includes(this._pinned) ? this._pinned : null;
+        if (pinned && (pinned.playing || !list.some(p => p.settled)))
+            return pinned;
         const playing = list.filter(p => p.playing)
             .sort((a, b) => (b.settled - a.settled) || (b.since - a.since));
         if (playing.length)
