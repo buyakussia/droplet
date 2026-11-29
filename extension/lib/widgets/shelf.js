@@ -11,6 +11,7 @@ import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import St from 'gi://St';
 
+import {startDragOut} from '../dragout.js';
 import {vbox} from '../util.js';
 
 Gio._promisify(Gio.Subprocess.prototype, 'wait_check_async');
@@ -172,7 +173,7 @@ export class ShelfWidget {
 
     _info(file) {
         try {
-            return file.query_info('standard::icon,standard::size,standard::content-type,thumbnail::path', Gio.FileQueryInfoFlags.NONE, null);
+            return file.query_info('standard::type,standard::icon,standard::size,standard::content-type,thumbnail::path', Gio.FileQueryInfoFlags.NONE, null);
         } catch (e) {
             return null;
         }
@@ -223,13 +224,42 @@ export class ShelfWidget {
         tile.set_child(box);
         if (this._selected.has(uri))
             tile.add_style_pseudo_class('checked');
+        // потянули плитку — файл перетаскивается наружу (в папку, браузер, мессенджер)
+        tile.connect('button-press-event', (_a, e) => {
+            this._press = e.get_button() === Clutter.BUTTON_PRIMARY ? e.get_coords() : null;
+            return Clutter.EVENT_PROPAGATE;
+        });
+        tile.connect('motion-event', (_a, e) => {
+            if (!this._press || !(e.get_state() & Clutter.ModifierType.BUTTON1_MASK))
+                return Clutter.EVENT_PROPAGATE;
+            const [x, y] = e.get_coords();
+            if (Math.hypot(x - this._press[0], y - this._press[1]) < 8)
+                return Clutter.EVENT_PROPAGATE;
+            this._press = null;
+            tile.fake_release();
+            this._dragOut(uri);
+            return Clutter.EVENT_STOP;
+        });
         tile.connect('clicked', () => {
+            if (this._dragging)
+                return;
             if (this._selecting)
                 this._toggle(uri);
             else
                 this._open(uri);
         });
         return tile;
+    }
+
+    /** Перетаскивание наружу: выбранные файлы (если плитка среди них) или один этот. */
+    _dragOut(uri) {
+        const uris = this._selecting && this._selected.has(uri) ? this._sel() : [uri];
+        this._dragging = true;
+        GLib.timeout_add(GLib.PRIORITY_DEFAULT, 400, () => {
+            this._dragging = false;
+            return GLib.SOURCE_REMOVE;
+        });
+        startDragOut(uris, () => this._ctx.island.collapse());
     }
 
     _fill() {

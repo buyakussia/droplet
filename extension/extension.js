@@ -11,6 +11,7 @@ import {Island} from './lib/island.js';
 import {PanelStyle} from './lib/panel.js';
 import {Registry} from './lib/registry.js';
 import {dropSession} from './lib/art.js';
+import {dropVirtualPointer} from './lib/dragout.js';
 
 /**
  * Добавить каплю поверх окон. В GNOME 46–47 нужно явно попросить, чтобы она принимала щелчки
@@ -87,6 +88,7 @@ export default class DropletExtension extends Extension {
         this._island?.destroy();
         this._island = null;
         dropSession();
+        dropVirtualPointer();
         this._settings = null;
     }
 }
