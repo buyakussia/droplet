@@ -99,6 +99,9 @@ export const TabBar = GObject.registerClass({
         }
         this._x.target = box.x1;
         this._w.target = box.x2 - box.x1;
+        // подсветка — ровно по кнопке и по высоте тоже, иначе у крайних кнопок она вылезает за скругление
+        this._y = Math.round(box.y1);
+        this._hgt = Math.round(box.y2 - box.y1);
         if (snap || this._w.value === 0) {
             this._x.snap();
             this._w.snap();
@@ -109,10 +112,13 @@ export const TabBar = GObject.registerClass({
     }
 
     _place() {
-        const h = this._box.height;
-        // подсветка слегка «растягивается» в полёте — как капля жидкости
-        const stretch = Math.min(14, Math.abs(this._x.velocity) * 0.02);
-        this._indicator.set_position(Math.round(this._x.value - stretch / 2), 0);
-        this._indicator.set_size(Math.round(this._w.value + stretch), h);
+        const h = this._hgt ?? this._box.height;
+        // подсветка слегка «растягивается» в полёте — как капля жидкости (но не за края пилюли)
+        const stretch = Math.min(8, Math.abs(this._x.velocity) * 0.015);
+        const pad = 4;
+        const x = Math.max(pad, Math.round(this._x.value - stretch / 2));
+        const w = Math.min(Math.round(this._w.value + stretch), this._box.width - pad - x);
+        this._indicator.set_position(x, this._y ?? 0);
+        this._indicator.set_size(Math.max(1, w), h);
     }
 });

@@ -150,8 +150,17 @@ function drawTabs(cr, tabs, bottom, w) {
     const a = tabs.alpha ?? 1;
     cr.setFillRule(0);
     cr.setSourceRGBA(0.2, 0.2, 0.22, 0.86 * a);
-    cr.fillPreserve();
+    cr.fill();
     // тонкая светлая кромка — «стекло»
+    cr.newPath();
+    // кромка — по середине пикселя, чтобы линия была чёткой, а не размазанной на два
+    const ix = tabs.x + 0.5, iy = tabs.y + 0.5, iw = tabs.w - 1, ih = tabs.h - 1, ir = ih / 2;
+    cr.moveTo(ix + ir, iy);
+    cr.lineTo(ix + iw - ir, iy);
+    cr.arc(ix + iw - ir, iy + ir, ir, -Math.PI / 2, Math.PI / 2);
+    cr.lineTo(ix + ir, iy + ih);
+    cr.arc(ix + ir, iy + ir, ir, Math.PI / 2, Math.PI * 1.5);
+    cr.closePath();
     cr.setSourceRGBA(1, 1, 1, 0.12 * a);
     cr.setLineWidth(1);
     cr.stroke();

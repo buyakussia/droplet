@@ -763,6 +763,13 @@ export const Island = GObject.registerClass({
         // центр экрана в координатах капли: содержимое ставим от него, а не от текущей ширины,
         // иначе два округления (капли и содержимого) каждый кадр расходятся и надписи дрожат на пиксель
         const cx = mon.x + mon.width / 2 - islandX;
+        if (tabs) {
+            // форма пилюли и её кнопки — от одной и той же целой точки, иначе они расходятся на пиксель-два
+            const left = Math.round(cx - tabs.tw / 2);
+            tabs.y = Math.round(tabs.y);
+            tabs.left = left;
+            tabs.x = left + (tabs.tw - tabs.w) / 2;
+        }
         this.set_position(islandX, mon.y);
         this.set_size(totalW, totalH);
         this._bg.set_size(totalW, totalH);
@@ -823,7 +830,7 @@ export const Island = GObject.registerClass({
                 const tt = Math.max(0, Math.min(1, (this._t.value - 0.55) / 0.4));
                 this._tabsActor.opacity = Math.round(255 * tt);
                 this._tabsActor.visible = true;
-                this._tabsActor.set_position(Math.round(cx - tabs.tw / 2), Math.round(tabs.y));
+                this._tabsActor.set_position(tabs.left, tabs.y);
             } else {
                 this._tabsActor.visible = false;
             }
@@ -985,26 +992,70 @@ export const Island = GObject.registerClass({
         return Clutter.EVENT_PROPAGATE;
     }
 
-    _onScroll(event) {
-        if (this._state === 'expanded') {
-            // горизонтальный жест двумя пальцами листает страницы (Главная · Полка · Виджеты)
-            if (event.get_scroll_direction() === Clutter.ScrollDirection.SMOOTH) {
-                const [dx, dy] = event.get_scroll_delta();
-                if (Math.abs(dx) > Math.abs(dy)) {
-                    this._swipe = (this._swipe ?? 0) + dx;
-                    if (Math.abs(this._swipe) > 4 && GLib.get_monotonic_time() - (this._swipeAt ?? 0) > 450e3) {
-                        this.onSwipe?.(Math.sign(this._swipe));
-                        this._swipeAt = GLib.get_monotonic_time();
-                        this._swipe = 0;
-                    }
-                    return Clutter.EVENT_STOP;
-                }
-            } else if (event.get_scroll_direction() === Clutter.ScrollDirection.LEFT || event.get_scroll_direction() === Clutter.ScrollDirection.RIGHT) {
-                this.onSwipe?.(event.get_scroll_direction() === Clutter.ScrollDirection.RIGHT ? 1 : -1);
+    /**
+     * Листание страниц (Главная · Полка · Виджеты): тачпад — один горизонтальный жест = одна страница,
+     * колёсико — один щелчок = одна страница. GNOME к каждому плавному жесту добавляет ещё и
+     * «искусственные» пошаговые события — их пропускаем, иначе страница перелистывалась дважды,
+     * то вперёд, то назад.
+     */
+    _pageScroll(event) {
+        if (event.get_flags() & Clutter.EventFlags.FLAG_POINTER_EMULATED)
+            return Clutter.EVENT_STOP;
+        const now = GLib.get_monotonic_time();
+        const dir = event.get_scroll_direction();
+        const source = event.get_scroll_source?.() ?? Clutter.ScrollSource.UNKNOWN;
+        const step = d => {
+            this.onSwipe?.(d);
+            this._swipeAt = now;
+        };
+        if (dir !== Clutter.ScrollDirection.SMOOTH) {
+            // настоящий щелчок колёсика (мышь без плавной прокрутки)
+            if (now - (this._swipeAt ?? 0) < 180e3)
                 return Clutter.EVENT_STOP;
-            }
-            return Clutter.EVENT_PROPAGATE;
+            const d = {[Clutter.ScrollDirection.DOWN]: 1, [Clutter.ScrollDirection.RIGHT]: 1,
+                [Clutter.ScrollDirection.UP]: -1, [Clutter.ScrollDirection.LEFT]: -1}[dir];
+            if (d)
+                step(d);
+            return Clutter.EVENT_STOP;
         }
+        const [dx, dy] = event.get_scroll_delta();
+        const finished = (event.get_scroll_finish_flags?.() ?? 0) !== 0;
+        if (GLib.getenv('DROPLET_DEBUG'))
+            log(`droplet: scroll src=${source} dx=${dx.toFixed(2)} dy=${dy.toFixed(2)} fin=${finished} acc=${(this._gesture ?? 0).toFixed(2)} done=${this._gestureDone}`);
+        if (source === Clutter.ScrollSource.WHEEL) {
+            // плавное колёсико: около 1.0 на щелчок
+            this._wheel = (this._wheel ?? 0) + (Math.abs(dy) >= Math.abs(dx) ? dy : dx);
+            if (Math.abs(this._wheel) >= 0.9 && now - (this._swipeAt ?? 0) > 180e3) {
+                step(Math.sign(this._wheel));
+                this._wheel = 0;
+            }
+            return Clutter.EVENT_STOP;
+        }
+        // тачпад: копим горизонтальное смещение жеста; одна страница, пока пальцы не отпущены
+        if (now - (this._gestureAt ?? 0) > 300e3) {
+            this._gesture = 0;
+            this._gestureDone = false;
+        }
+        this._gestureAt = now;
+        if (!this._gestureDone && Math.abs(dx) >= Math.abs(dy) * 0.8) {
+            this._gesture = (this._gesture ?? 0) + dx;
+            if (Math.abs(this._gesture) >= 1.6) {
+                step(Math.sign(this._gesture));
+                this._gestureDone = true;
+            }
+        }
+        if (finished) {
+            this._gesture = 0;
+            this._gestureDone = false;
+            this._gestureAt = 0;
+        }
+        // вертикальный жест — содержимому страницы (списки), горизонтальный — себе
+        return Math.abs(dx) >= Math.abs(dy) ? Clutter.EVENT_STOP : Clutter.EVENT_PROPAGATE;
+    }
+
+    _onScroll(event) {
+        if (this._state === 'expanded')
+            return this._pageScroll(event);
         const dir = event.get_scroll_direction();
         let delta = 0;
         if (dir === Clutter.ScrollDirection.UP)
