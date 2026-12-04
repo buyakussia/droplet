@@ -127,6 +127,14 @@ _Обновлено: 29 ноября 2026. Версия 0.4 (глюки + фун
   (`media-activity-style`: auto/slim/full; auto — полоса, если в фокусе обычное окно и обзор закрыт).
 - Проверено с PipeWire в тестовой сессии (`PRE=...pipewire...`, `paplay --client-name=Chromium`).
 
+## 0.7 — жидкое стекло (Liquid Glass)
+- Исследование (агент): GLSLEffect удалён в GNOME 51 → только Clutter.ShaderEffect; ShaderEffect видит лишь
+  своего актёра → фон берём клоном `Main.layoutManager._backgroundGroup` с BlurEffect(ACTOR). Blur my Shell —
+  GPL (только идеи), ryohsuke1231/liquid-glass — MIT.
+- Ловушка: размер offscreen берётся по paint volume (клон больше слоя) → нужен `clip_to_allocation`.
+- Float-uniform’ы — через GObject.Value TYPE_FLOAT (число из JS ушло бы как int).
+- Этап 2 (не сделан): окна под стеклом — копирование framebuffer сцены, как в liquid-glass (MIT).
+
 ## Осталось / ждём от пользователя
 1. Проверка на его машине (Arch, GNOME 51): `cd ~/droplet && git pull && ./install.sh`, перезайти,
    при проблемах — `journalctl --user -b | grep -i droplet`.

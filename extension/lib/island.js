@@ -23,6 +23,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Animator, Spring} from './spring.js';
 import {drawDroplet} from './shape.js';
 import {Glass} from './glass.js';
+import {LiquidGlass} from './liquid.js';
 import {vbox} from './util.js';
 
 const FILLET = 16;          // запас по бокам под вогнутые скругления
@@ -71,7 +72,15 @@ export const Island = GObject.registerClass({
         this._bg = new St.DrawingArea({style_class: 'droplet-bg'});
         this._bg.connect('repaint', area => this._repaint(area));
         this.add_child(this._bg);
-        this._glass = new Glass(this, this._bg);   // размытие под «стеклом» — ниже формы
+        // под «стеклом» — жидкое стекло (шейдер с линзой); если шейдер не завёлся — простое размытие
+        try {
+            this._glass = new LiquidGlass(this, this._bg);
+            this._liquid = true;
+        } catch (e) {
+            logError(e, 'droplet: liquid glass');
+            this._glass = new Glass(this, this._bg);
+            this._liquid = false;
+        }
 
         // всё содержимое — в отдельном слое, который обрезается по телу капли
         this._content = new St.Widget({layout_manager: new Clutter.FixedLayout()});
@@ -655,7 +664,10 @@ export const Island = GObject.registerClass({
         const r = Math.min(EXPANDED_RADIUS, H / 2, W / 2);
         // выше уровня стекла капля непрозрачно-чёрная — размывать там нечего
         const top = Math.max(0, H * this._settings.get_int('glass-level') / 100 - 8);
-        this._glass.show(this._ox, top, W, H, r);
+        if (this._liquid)
+            this._glass.show(this._monitor(), this._islandX ?? 0, this._ox, top, W, H, r);
+        else
+            this._glass.show(this._ox, top, W, H, r);
     }
 
     _bubbleSize() {
@@ -695,7 +707,8 @@ export const Island = GObject.registerClass({
         // не должны заставлять стекло мигать
         const big = Math.abs(this._w.target - this._w.value) > 8 || Math.abs(this._h.target - this._h.value) > 8 ||
             !this._m.settled || this._state !== 'expanded';
-        if (busy && big)
+        // жидкое стекло фиксированного размера — его можно не гасить и во время движения
+        if (busy && big && !this._liquid)
             this._glass.hide();
         else
             this._syncGlass();
@@ -770,6 +783,7 @@ export const Island = GObject.registerClass({
             tabs.left = left;
             tabs.x = left + (tabs.tw - tabs.w) / 2;
         }
+        this._islandX = islandX;
         this.set_position(islandX, mon.y);
         this.set_size(totalW, totalH);
         this._bg.set_size(totalW, totalH);
@@ -857,6 +871,8 @@ export const Island = GObject.registerClass({
                 tabs: this._tabsGeo,
                 floating: this._floating(),
                 finish: this.lowPower ? 'black' : this._settings.get_string('finish'),
+                // под жидким стеклом заливка почти прозрачная — цвет и тонировку даёт шейдер
+                glassAlpha: this._liquid && this._settings.get_boolean('glass-blur') && !this._floating() ? 0.12 : 0.62,
                 glassLevel: this._settings.get_int('glass-level') / 100,
                 outline: this._settings.get_boolean('outline'),
                 color: [0, 0, 0, 1],

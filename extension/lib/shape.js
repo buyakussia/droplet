@@ -33,7 +33,7 @@ export function drawDroplet(cr, p) {
         notchPath(cr, x0, x1, height, m, radius, wobble, ears);
 
     // тело капли: в раскрытом виде низ мягко растворяется, как у Droppy
-    fillBody(cr, color, 0, height, m, finish, p.glassLevel ?? 0.35);
+    fillBody(cr, color, 0, height, m, finish, p.glassLevel ?? 0.35, p.glassAlpha ?? 0.62);
     if (outline) {
         // тонкая светлая кромка, чтобы чёрный вырез был виден на тёмных обоях
         cr.setSourceRGBA(1, 1, 1, 0.16);
@@ -166,7 +166,7 @@ function drawTabs(cr, tabs, bottom, w) {
     cr.stroke();
 }
 
-function fillBody(cr, color, top, bottom, m, finish, level) {
+function fillBody(cr, color, top, bottom, m, finish, level, glassAlpha = 0.62) {
     const [r, g, b, a] = color;
     const k = Math.max(0, Math.min(1, m));
     if (finish === 'glass' && k > 0.02) {
@@ -174,7 +174,7 @@ function fillBody(cr, color, top, bottom, m, finish, level) {
         const pat = new Cairo.LinearGradient(0, top, 0, bottom);
         pat.addColorStopRGBA(0, r, g, b, a);
         pat.addColorStopRGBA(Math.max(0.05, Math.min(0.9, level)), r, g, b, a);
-        pat.addColorStopRGBA(1, 0.16, 0.16, 0.18, lerp(a, 0.62, k));
+        pat.addColorStopRGBA(1, 0.16, 0.16, 0.18, lerp(a, glassAlpha, k));
         cr.setSource(pat);
     } else {
         cr.setSourceRGBA(r, g, b, a);
