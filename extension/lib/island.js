@@ -74,7 +74,7 @@ export const Island = GObject.registerClass({
         this.add_child(this._bg);
         // под «стеклом» — жидкое стекло (шейдер с линзой); если шейдер не завёлся — простое размытие
         try {
-            this._glass = new LiquidGlass(this, this._bg);
+            this._glass = new LiquidGlass(this, this._bg, settings);
             this._liquid = true;
         } catch (e) {
             logError(e, 'droplet: liquid glass');
@@ -144,6 +144,8 @@ export const Island = GObject.registerClass({
             'changed::outline', () => this._bg.queue_repaint(),
             'changed::glass-level', () => this._kick(),
             'changed::glass-blur', () => this._kick(),
+            'changed::glass-refraction', () => this._kick(),
+            'changed::glass-light-angle', () => this._kick(),
             'changed::notch-width', () => this._kick(),
             'changed::show-bubble', () => this._kick(),
             'changed::animation-speed', () => this._applySpeed(), this);

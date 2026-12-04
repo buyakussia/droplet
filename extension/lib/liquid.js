@@ -22,6 +22,8 @@ const MAX_H = 720;   // больше раскрытая капля не быва
 const GLSL = `
 uniform sampler2D tex;
 uniform float u_x, u_y, u_w, u_h, u_r, u_sw, u_sh, u_alpha;
+uniform float u_thick;   // «толщина» стекла у кромки, пикселей (сила преломления)
+uniform float u_light;   // откуда падает свет, радианы (0 — сверху, по часовой)
 
 // SDF прямоугольника, скруглённого только снизу (верх капли уходит в непрозрачную часть)
 float sdRB(vec2 p, vec2 b, float r) {
@@ -44,28 +46,47 @@ void main() {
         cogl_color_out = vec4(0.0);
         return;
     }
-    // нормаль к кромке — градиент SDF
-    float e = 1.0;
-    vec2 n = vec2(sdRB(px - cc + vec2(e, 0.0), bb, u_r) - sdRB(px - cc - vec2(e, 0.0), bb, u_r),
-                  sdRB(px - cc + vec2(0.0, e), bb, u_r) - sdRB(px - cc - vec2(0.0, e), bb, u_r));
-    n = n / max(length(n), 1e-4);
-    // линза: у самой кромки фон сильнее всего «затягивается» внутрь, к середине — ноль
-    float band = 22.0;
-    float t = clamp(-d / band, 0.0, 1.0);
-    float prof = 1.0 - sqrt(t * (2.0 - t));
-    vec2 off = -n * prof * band * 0.85;
+    // Кромка — скруглённый край толстого стекла: высота поверхности по четверти окружности
+    // h(s) = sqrt(1 - (1 - s)^2), s = 0 у самого края, 1 — там, где стекло уже плоское.
+    float band = max(u_thick * 0.9, 1.0);
+    // направление наружу от кромки — градиент SDF контура со скруглением не меньше полосы линзы:
+    // иначе в углу, где низ переходит в бок, направление скачет и видна диагональная «складка»
+    float rn = max(u_r, band);
+    float e = 1.5;
+    vec2 n2 = vec2(sdRB(px - cc + vec2(e, 0.0), bb, rn) - sdRB(px - cc - vec2(e, 0.0), bb, rn),
+                   sdRB(px - cc + vec2(0.0, e), bb, rn) - sdRB(px - cc - vec2(0.0, e), bb, rn));
+    n2 = n2 / max(length(n2), 1e-4);
+    float s = clamp(-d / band, 0.0, 1.0);
+    float k1 = 1.0 - s;
+    float slope = k1 / max(sqrt(1.0 - k1 * k1), 0.12);      // dh/ds — у края круто, к середине ноль
+    // нормаль поверхности: наклонена наружу тем сильнее, чем круче край
+    vec3 N = normalize(vec3(n2 * slope, 1.0));
+    // взгляд сверху вниз сквозь стекло; закон Снелла: воздух (1.0) → стекло (1.5)
+    vec3 I = vec3(0.0, 0.0, -1.0);
+    vec3 T = refract(I, N, 1.0 / 1.5);
+    // смещение фона: луч проходит толщину стекла под углом преломления
+    float depth = u_thick * (0.35 + 0.65 * (1.0 - s));
+    vec2 off = (T.xy / max(-T.z, 0.2)) * depth;
     vec2 uv = (px + off) / size;
-    vec2 dv = off * 0.07 / size;
-    vec3 col = vec3(texture2D(tex, uv + dv).r, texture2D(tex, uv).g, texture2D(tex, uv - dv).b);
+    // расслоение цветов: у синего коэффициент преломления чуть больше
+    vec2 dv = off * 0.06 / size;
+    vec3 col = vec3(texture2D(tex, uv - dv).r, texture2D(tex, uv).g, texture2D(tex, uv + dv).b);
+
     // насыщенность и яркость, затем тёмная тонировка под чёрную каплю
     float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
     col = mix(vec3(l), col, 1.3) * 1.04;
     col = mix(col, vec3(0.04, 0.04, 0.05), 0.42);
-    // светлый блик по кромке, сильнее снизу
-    float rim = 1.0 - smoothstep(0.0, 2.2, -d);
-    float glow = (1.0 - smoothstep(0.0, 9.0, -d)) * 0.25;
-    float k = (rim * 0.55 + glow) * (0.45 + 0.55 * max(n.y, 0.0));
-    col = 1.0 - (1.0 - col) * (1.0 - k);
+
+    // свет: блик ярче на гранях, обращённых к источнику; плюс отражение Френеля по краю
+    vec2 Ld = vec2(sin(u_light), -cos(u_light));             // направление НА источник (экран: y вниз)
+    vec3 L = normalize(vec3(Ld, 0.9));
+    vec3 R = reflect(-L, N);
+    float spec = pow(max(R.z, 0.0), 24.0) * (1.0 - s);
+    float facing = max(dot(n2, Ld), 0.0);
+    float fresnel = pow(1.0 - max(N.z, 0.0), 3.0);
+    float rim = (1.0 - smoothstep(0.0, 1.8, -d)) * (0.25 + 0.75 * facing);
+    float hl = clamp(spec * 0.5 + fresnel * (0.12 + 0.35 * facing) + rim * 0.55, 0.0, 1.0);
+    col = 1.0 - (1.0 - col) * (1.0 - hl);
     float alpha = a * u_alpha;
     cogl_color_out = vec4(col * alpha, alpha);
 }
@@ -94,14 +115,15 @@ const LiquidEffect = GObject.registerClass(class LiquidEffect extends Clutter.Sh
 
 export class LiquidGlass {
     /** @param parent — капля; @param below — актёр, под которым лежит стекло (форма капли) */
-    constructor(parent, below) {
+    constructor(parent, below, settings) {
+        this._settings = settings;
         this.actor = new St.Widget({layout_manager: new Clutter.FixedLayout(), visible: false, opacity: 0, reactive: false, clip_to_allocation: true});
         parent.insert_child_below(this.actor, below);
         this._clone = new Clutter.Clone({source: Main.layoutManager._backgroundGroup, reactive: false});
         try {
-            this._clone.add_effect(new Shell.BlurEffect({mode: Shell.BlurMode.ACTOR, radius: 40, brightness: 0.85}));
+            this._clone.add_effect(new Shell.BlurEffect({mode: Shell.BlurMode.ACTOR, radius: 14, brightness: 0.85}));
         } catch (e) {
-            this._clone.add_effect(new Shell.BlurEffect({mode: Shell.BlurMode.ACTOR, sigma: 20, brightness: 0.85}));
+            this._clone.add_effect(new Shell.BlurEffect({mode: Shell.BlurMode.ACTOR, sigma: 7, brightness: 0.85}));
         }
         this.actor.add_child(this._clone);
         this._fx = new LiquidEffect();
@@ -125,6 +147,8 @@ export class LiquidGlass {
         this._fx.setUniforms({
             u_x: x - ox, u_y: top, u_w: w, u_h: Math.max(1, bottom - top), u_r: r,
             u_sw: mon.width, u_sh: MAX_H, u_alpha: 1,
+            u_thick: 26 * this._settings.get_int('glass-refraction') / 100,
+            u_light: this._settings.get_int('glass-light-angle') * Math.PI / 180,
         });
         if (!this._on) {
             this._on = true;

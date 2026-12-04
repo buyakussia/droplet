@@ -140,6 +140,16 @@ export default class DropletPreferences extends ExtensionPreferences {
         const blur = new Adw.SwitchRow({title: 'Размытие под стеклом', subtitle: 'Обои и окна под раскрытой каплей размываются, как Liquid Glass (для отделки «Стекло»)'});
         settings.bind('glass-blur', blur, 'active', 0);
         look.add(blur);
+        const refr = Adw.SpinRow.new_with_range(0, 250, 10);
+        refr.title = 'Преломление у кромки, %';
+        refr.subtitle = 'Насколько сильно стекло изгибает фон у краёв (толщина стекла)';
+        settings.bind('glass-refraction', refr, 'value', 0);
+        look.add(refr);
+        const light = Adw.SpinRow.new_with_range(0, 359, 15);
+        light.title = 'Угол света, °';
+        light.subtitle = 'Откуда падает свет на стекло: 0 — сверху, 90 — справа, 315 — сверху слева';
+        settings.bind('glass-light-angle', light, 'value', 0);
+        look.add(light);
         const glass = Adw.SpinRow.new_with_range(5, 90, 5);
         glass.title = 'Уровень стекла, %';
         glass.subtitle = 'Где чёрное переходит в стекло (для отделки «Стекло»)';

@@ -133,6 +133,16 @@
       <default>true</default>
       <summary>Размывать то, что под «стеклом» (как Liquid Glass)</summary>
     </key>
+    <key name="glass-refraction" type="i">
+      <range min="0" max="250"/>
+      <default>100</default>
+      <summary>Сила преломления у кромки стекла, % (толщина стекла)</summary>
+    </key>
+    <key name="glass-light-angle" type="i">
+      <range min="0" max="359"/>
+      <default>315</default>
+      <summary>Откуда падает свет на стекло, градусы (0 — сверху, по часовой; 315 — сверху слева)</summary>
+    </key>
     <key name="show-bubble" type="b">
       <default>true</default>
       <summary>Показывать второе событие пузырьком рядом с вырезом</summary>
