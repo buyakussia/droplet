@@ -133,6 +133,10 @@
       <default>true</default>
       <summary>Размывать то, что под «стеклом» (как Liquid Glass)</summary>
     </key>
+    <key name="glass-windows" type="b">
+      <default>true</default>
+      <summary>Показывать окна под стеклом (иначе — только обои)</summary>
+    </key>
     <key name="glass-refraction" type="i">
       <range min="0" max="250"/>
       <default>100</default>

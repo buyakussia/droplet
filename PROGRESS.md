@@ -133,7 +133,8 @@ _Обновлено: 29 ноября 2026. Версия 0.4 (глюки + фун
   GPL (только идеи), ryohsuke1231/liquid-glass — MIT.
 - Ловушка: размер offscreen берётся по paint volume (клон больше слоя) → нужен `clip_to_allocation`.
 - Float-uniform’ы — через GObject.Value TYPE_FLOAT (число из JS ушло бы как int).
-- Этап 2 (не сделан): окна под стеклом — копирование framebuffer сцены, как в liquid-glass (MIT).
+- 0.8: окна под стеклом — копии каждого окна (клон global.window_group не рисуется, его размер 0×0);
+  подложка Meta.BackgroundActor под копией обоев (обои под окнами GNOME не рисует).
 
 ## Осталось / ждём от пользователя
 1. Проверка на его машине (Arch, GNOME 51): `cd ~/droplet && git pull && ./install.sh`, перезайти,

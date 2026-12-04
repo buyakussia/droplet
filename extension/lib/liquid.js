@@ -1,17 +1,20 @@
 // Жидкое стекло (Liquid Glass) под раскрытой каплей.
 //
 // Как устроено:
-//   • под каплей лежит копия обоев (клон группы фонов GNOME), размытая эффектом GNOME в режиме ACTOR —
-//     он кэширует результат и пересчитывается только при смене обоев;
+//   • под каплей лежит копия того, что за ней (клон группы окон GNOME — окна и обои), размытая эффектом
+//     GNOME в режиме ACTOR — он кэширует результат и пересчитывается, только когда там что-то меняется;
 //   • поверх — свой шейдер (Clutter.ShaderEffect): точная форма капли по SDF скруглённого прямоугольника
 //     (никаких «лесенок» и швов), у кромки — линза (фон смещается внутрь по профилю четверти окружности,
 //     как через толстое стекло), лёгкое радужное расслоение, светлый блик по краю, насыщенность и тонировка;
 //   • слой фиксированного размера (ширина монитора × MAX_H), форма передаётся в шейдер числами — кадровые
 //     буферы не пересоздаются, поэтому стекло не нужно гасить во время анимации.
-// Ограничение: под стеклом видны обои, а не окна.
+// Под стеклом — все окна с обоями (клон группы окон) или, если это выключено, только обои.
+// С окнами размытие пересчитывается, когда под каплей что-то меняется (например, играет видео).
 
 import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
+import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
@@ -119,13 +122,31 @@ export class LiquidGlass {
         this._settings = settings;
         this.actor = new St.Widget({layout_manager: new Clutter.FixedLayout(), visible: false, opacity: 0, reactive: false, clip_to_allocation: true});
         parent.insert_child_below(this.actor, below);
-        this._clone = new Clutter.Clone({source: Main.layoutManager._backgroundGroup, reactive: false});
+        // что под стеклом: копия обоев и (по желанию) копии всех окон — каждое на своём месте и в
+        // правильном порядке. Копию всей группы окон GNOME сделать нельзя (она не рисуется), поэтому
+        // окна копируются по одному, как в обзоре GNOME. Окна заодно закрывают места, где GNOME
+        // ради экономии не рисует обои под окнами.
+        this._holder = new Clutter.Actor({reactive: false});
+        // копия обоев; GNOME не рисует обои под окнами, поэтому под ней — подложка цвета обоев,
+        // чтобы там не было чёрных дыр (в режиме с окнами эти места закрыты копиями окон)
+        this._bgBase = this._makeBackground();
+        if (this._bgBase)
+            this._holder.add_child(this._bgBase);
+        this._bgClone = new Clutter.Clone({source: Main.layoutManager._backgroundGroup, reactive: false});
+        this._holder.add_child(this._bgClone);
+        this._winClones = [];
         try {
-            this._clone.add_effect(new Shell.BlurEffect({mode: Shell.BlurMode.ACTOR, radius: 14, brightness: 0.85}));
+            this._holder.add_effect(new Shell.BlurEffect({mode: Shell.BlurMode.ACTOR, radius: 14, brightness: 0.85}));
         } catch (e) {
-            this._clone.add_effect(new Shell.BlurEffect({mode: Shell.BlurMode.ACTOR, sigma: 7, brightness: 0.85}));
+            this._holder.add_effect(new Shell.BlurEffect({mode: Shell.BlurMode.ACTOR, sigma: 7, brightness: 0.85}));
         }
-        this.actor.add_child(this._clone);
+        this.actor.add_child(this._holder);
+        const rebuild = () => this._queueRebuild();
+        settings.connectObject('changed::glass-windows', rebuild, this);
+        global.display.connectObject('restacked', rebuild, 'window-created', rebuild, this);
+        global.window_manager.connectObject('map', rebuild, 'destroy', rebuild, 'minimize', rebuild,
+            'unminimize', rebuild, 'switch-workspace', rebuild, this);
+        this._rebuild();
         this._fx = new LiquidEffect();
         this.actor.add_effect(this._fx);
         this._on = false;
@@ -141,7 +162,9 @@ export class LiquidGlass {
         if (this._mon !== `${mon.x},${mon.y},${mon.width}`) {
             this._mon = `${mon.x},${mon.y},${mon.width}`;
             this.actor.set_size(mon.width, MAX_H);
-            this._clone.set_position(-mon.x, -mon.y);
+            // копии — в координатах экрана: держатель стоит в начале экрана
+            this._holder.set_position(-mon.x, -mon.y);
+            this._holder.set_size(global.stage.width, global.stage.height);
         }
         this.actor.set_position(ox, 0);
         this._fx.setUniforms({
@@ -172,7 +195,69 @@ export class LiquidGlass {
         });
     }
 
+    _makeBackground() {
+        try {
+            const idx = Main.layoutManager.primaryIndex;
+            const mon = Main.layoutManager.primaryMonitor;
+            const mgr = Main.layoutManager._bgManagers?.[idx];
+            const src = mgr?.backgroundActor?.content?.background;
+            if (!src)
+                return null;
+            const bg = new Meta.BackgroundActor({meta_display: global.display, monitor: idx, reactive: false});
+            bg.content.set({background: src, vignette: false});
+            bg.set_position(mon.x, mon.y);
+            bg.set_size(mon.width, mon.height);
+            // обои поменяли — берём новые
+            mgr.connectObject('changed', () => {
+                const b = mgr.backgroundActor?.content?.background;
+                if (b)
+                    bg.content.set({background: b});
+            }, this);
+            this._bgMgr = mgr;
+            return bg;
+        } catch (e) {
+            logError(e, 'droplet: glass background');
+            return null;
+        }
+    }
+
+    _queueRebuild() {
+        if (this._rebuildId)
+            return;
+        this._rebuildId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            this._rebuildId = 0;
+            this._rebuild();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    /** Копии видимых окон текущего рабочего стола, снизу вверх; каждая привязана к своему окну. */
+    _rebuild() {
+        for (const c of this._winClones)
+            c.destroy();
+        this._winClones = [];
+        if (!this._settings.get_boolean('glass-windows'))
+            return;
+        const ws = global.workspace_manager.get_active_workspace();
+        for (const actor of global.get_window_actors()) {
+            const win = actor.meta_window;
+            if (!win || win.minimized || !actor.visible || !win.located_on_workspace(ws))
+                continue;
+            const clone = new Clutter.Clone({source: actor, reactive: false});
+            // окно двигается — копия за ним (координаты окна — экранные, как у держателя)
+            clone.add_constraint(new Clutter.BindConstraint({source: actor, coordinate: Clutter.BindCoordinate.POSITION}));
+            this._holder.add_child(clone);
+            this._winClones.push(clone);
+        }
+    }
+
     destroy() {
+        if (this._rebuildId)
+            GLib.source_remove(this._rebuildId);
+        global.display.disconnectObject(this);
+        global.window_manager.disconnectObject(this);
+        this._bgMgr?.disconnectObject(this);
+        this._settings.disconnectObject(this);
         this.actor.destroy();
     }
 }
