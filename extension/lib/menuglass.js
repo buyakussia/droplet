@@ -49,6 +49,8 @@ export class MenuGlass {
             this._glass = new LiquidGlass(Main.layoutManager.uiGroup, this._bp, this._settings, {follow: true});
             this._anim = new Animator(this._bp, dt => this._frame(dt));
             Main.layoutManager.uiGroup.add_style_class_name('droplet-glass-menus');
+            // стиль элементов — на всю рамку меню (в ней и сетка, и раскрытые списки Wi-Fi/Bluetooth)
+            this._markTree();
             this._patch();
             // меню меняет размер (раскрылся список Wi-Fi и т. п.) — стекло за ним
             this._box.connectObject('notify::allocation', () => this._follow(), this);
@@ -61,6 +63,29 @@ export class MenuGlass {
         } else if (!on && this._glass) {
             this._teardown();
         }
+    }
+
+    /**
+     * Метка стиля для элементов меню. Вложенные CSS-селекторы St не проходят через обычные
+     * Clutter.Actor (а раскрытые списки Wi-Fi/Bluetooth лежат именно в таком слое), поэтому класс
+     * ставится на каждый St-виджет, у которого родитель — не St-виджет (начало своей «цепочки» стилей).
+     */
+    _markTree() {
+        this._marked ??= new Set();
+        const walk = (a, parentIsSt) => {
+            const isSt = a instanceof St.Widget;
+            if (isSt && !parentIsSt && !this._marked.has(a)) {
+                a.add_style_class_name('droplet-glass-qs');
+                this._marked.add(a);
+            }
+            for (const c of a.get_children())
+                walk(c, isSt);
+        };
+        // у быстрых настроек списки лежат не в рамке меню, а рядом, в общей обёртке (menu.actor)
+        const root = this._menu.actor && this._menu.actor !== Main.layoutManager.uiGroup ? this._menu.actor : this._bp;
+        walk(root, false);
+        if (!root.contains(this._bp))
+            walk(this._bp, false);
     }
 
     _patch() {
@@ -84,6 +109,7 @@ export class MenuGlass {
             this._spring.velocity = 0;
         }
         this._shown = true;
+        this._markTree();   // в меню могли добавиться элементы (новые устройства, расширения)
         this._closing = null;   // открыли посреди закрытия — закрытие отменяется, капля растёт обратно
         this._protoOpen.call(this._bp, BoxPointer.PopupAnimation.NONE, onComplete);
         this._spring.stiffness = OPEN.stiffness;
@@ -223,6 +249,12 @@ export class MenuGlass {
                 this._protoClose.call(this._bp, BoxPointer.PopupAnimation.NONE, closing);
         }
         Main.layoutManager.uiGroup.remove_style_class_name('droplet-glass-menus');
+        for (const a of this._marked ?? []) {
+            try {
+                a.remove_style_class_name('droplet-glass-qs');
+            } catch (e) {}
+        }
+        this._marked = null;
         this._glass?.destroy();
         this._glass = null;
     }
