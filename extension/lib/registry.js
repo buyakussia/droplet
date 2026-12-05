@@ -258,15 +258,17 @@ export class Registry {
         const items = [{id: 'home', icon: 'go-home-symbolic', title: 'Главная'}];
         if (this._widgets.has('shelf'))
             items.push({id: 'tray', icon: this._icon('droplet-tray-symbolic'), title: 'Полка'});
-        items.push({id: 'widgets', icon: 'view-app-grid-symbolic', title: 'Виджеты'});
-        // «Избранное» (как в Droppy): до двух виджетов прямо в пилюле — на расстоянии одного щелчка
+        // «Избранное» (как в Droppy): до двух виджетов прямо в пилюле — на расстоянии одного щелчка.
+        // Они (и всё, что добавится потом) идут сразу за главными кнопками, а «Виджеты» и «Настройки»
+        // закреплены справа, за чертой
         this._favorites = this._settings.get_strv('favorites')
             .filter(id => this._widgets.has(id) && id !== 'shelf').slice(0, 2);
-        this._favorites.forEach((id, i) => {
+        for (const id of this._favorites) {
             const meta = WIDGETS.find(x => x.id === id);
-            items.push({id, icon: meta?.icon ?? 'starred-symbolic', title: meta?.title ?? id, separator: i === 0});
-        });
-        items.push({id: 'settings', icon: 'emblem-system-symbolic', title: 'Настройки', separator: true});
+            items.push({id, icon: meta?.icon ?? 'starred-symbolic', title: meta?.title ?? id});
+        }
+        items.push({id: 'widgets', icon: 'view-app-grid-symbolic', title: 'Виджеты', separator: true});
+        items.push({id: 'settings', icon: 'emblem-system-symbolic', title: 'Настройки'});
         this._tabs.setTabs(items);
         this._syncBadge();
         // на экране блокировки навигации нет: капля раскрывается сразу в плеер или таймер

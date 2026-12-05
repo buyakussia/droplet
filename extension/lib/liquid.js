@@ -211,6 +211,13 @@ export class LiquidGlass {
         const rebuild = () => this._queueRebuild();
         settings.connectObject('changed::glass-windows', rebuild, 'changed::glass-style', () => this._syncBlur(), this);
         global.display.connectObject('restacked', rebuild, 'window-created', rebuild, this);
+        global.workspace_manager.connectObject('active-workspace-changed', rebuild, this);
+        // анимация переключения рабочих столов: GNOME кладёт над окнами свою движущуюся картинку
+        // (MonitorGroup — окна и обои обоих столов). Пока она есть, стекло показывает её копию — и едет
+        // вместе с экраном, а не стоит застывшей картинкой
+        Main.uiGroup.connectObject('child-added', (_g, c) => this._onUiChild(c, true),
+            'child-removed', (_g, c) => this._onUiChild(c, false), this);
+        this._swClones = new Map();
         global.window_manager.connectObject('map', rebuild, 'destroy', rebuild, 'minimize', rebuild,
             'unminimize', rebuild, 'switch-workspace', rebuild, this);
         this._rebuild();
@@ -306,6 +313,27 @@ export class LiquidGlass {
         fx.brightness = this._clear() ? 1.0 : 0.85;
     }
 
+    _onUiChild(child, added) {
+        if (child?.constructor?.name !== 'MonitorGroup')
+            return;
+        if (added) {
+            const clone = new Clutter.Clone({source: child, reactive: false});
+            clone.add_constraint(new Clutter.BindConstraint({source: child, coordinate: Clutter.BindCoordinate.POSITION}));
+            this._inner.add_child(clone);
+            this._swClones.set(child, clone);
+        } else {
+            this._swClones.get(child)?.destroy();
+            this._swClones.delete(child);
+        }
+        // пока идёт анимация — только она (в ней уже есть и обои, и окна)
+        const switching = this._swClones.size > 0;
+        this._bgBox.visible = !switching;
+        for (const c of this._winClones)
+            c.visible = !switching;
+        if (!switching)
+            this._queueRebuild();
+    }
+
     _queueRebuild() {
         this._dirty = true;
         if (this._rebuildId || !this._on)
@@ -325,15 +353,27 @@ export class LiquidGlass {
         this._winClones = [];
         if (!this._settings.get_boolean('glass-windows'))
             return;
+        // при переключении рабочих столов GNOME показывает и прячет окна только в конце анимации (до этого
+        // рисует свои копии), а в старых версиях переносит окна в движущиеся контейнеры. Поэтому стекло
+        // перестраивается, когда окно меняет видимость или контейнер, а окна не на своём месте пропускаются
+        for (const a of this._watched ?? [])
+            try {
+                a.disconnectObject(this);
+            } catch (e) {}
+        this._watched = [];
+        const group = global.window_group;
         const ws = global.workspace_manager.get_active_workspace();
         for (const actor of global.get_window_actors()) {
+            actor.connectObject('parent-set', () => this._queueRebuild(), 'notify::visible', () => this._queueRebuild(), this);
+            this._watched.push(actor);
             const win = actor.meta_window;
-            if (!win || win.minimized || !actor.visible || !win.located_on_workspace(ws))
+            if (!win || win.minimized || !actor.visible || !win.located_on_workspace(ws) || actor.get_parent() !== group)
                 continue;
             const clone = new Clutter.Clone({source: actor, reactive: false});
             // окно двигается — копия за ним (координаты окна — экранные, как у держателя)
             clone.add_constraint(new Clutter.BindConstraint({source: actor, coordinate: Clutter.BindCoordinate.POSITION}));
             this._inner.add_child(clone);
+            clone.visible = !this._swClones?.size;
             this._winClones.push(clone);
         }
     }
@@ -343,6 +383,16 @@ export class LiquidGlass {
             GLib.source_remove(this._rebuildId);
         global.display.disconnectObject(this);
         global.window_manager.disconnectObject(this);
+        global.workspace_manager.disconnectObject(this);
+        Main.uiGroup.disconnectObject(this);
+        for (const c of this._swClones?.values() ?? [])
+            c.destroy();
+        this._swClones?.clear();
+        for (const a of this._watched ?? [])
+            try {
+                a.disconnectObject(this);
+            } catch (e) {}
+        this._watched = [];
         this._bgManager?.destroy();
         this._bgManager = null;
         this._settings.disconnectObject(this);
