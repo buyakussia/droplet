@@ -13,7 +13,7 @@
   "settings-schema": "org.gnome.shell.extensions.droplet",
   "gettext-domain": "droplet",
   "url": "https://github.com/buyakussia/droplet",
-  "version-name": "0.8.1",
+  "version-name": "0.8.2",
   "session-modes": [
     "user",
     "unlock-dialog"

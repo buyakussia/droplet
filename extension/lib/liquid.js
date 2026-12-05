@@ -3,7 +3,8 @@
 // Как устроено:
 //   • под каплей лежит копия того, что за ней (клон группы окон GNOME — окна и обои), размытая эффектом
 //     GNOME в режиме ACTOR — он кэширует результат и пересчитывается, только когда там что-то меняется;
-//   • поверх — свой шейдер (Clutter.ShaderEffect): точная форма капли по SDF скруглённого прямоугольника
+//   • поверх — свой шейдер (Clutter.ShaderEffect; в GNOME 46–50 — исходник GLSL, в 51 — фрагмент
+//     Cogl.Snippet, см. liquidEffectClass): точная форма капли по SDF скруглённого прямоугольника
 //     (никаких «лесенок» и швов), у кромки — линза (фон смещается внутрь по профилю четверти окружности,
 //     как через толстое стекло), лёгкое радужное расслоение, светлый блик по краю, насыщенность и тонировка;
 //   • слой фиксированного размера (ширина монитора × MAX_H), форма передаётся в шейдер числами — кадровые
@@ -12,18 +13,19 @@
 // С окнами размытие пересчитывается, когда под каплей что-то меняется (например, играет видео).
 
 import Clutter from 'gi://Clutter';
+import Cogl from 'gi://Cogl';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
-import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
+import * as Background from 'resource:///org/gnome/shell/ui/background.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 const MAX_H = 720;   // больше раскрытая капля не бывает
+const MAX_W = 1400;  // и шире тоже: размытие считается только по этой области, а не по всему экрану
 
-const GLSL = `
-uniform sampler2D tex;
+const GLSL_DECL = `
 uniform float u_x, u_y, u_w, u_h, u_r, u_sw, u_sh, u_alpha;
 uniform float u_thick;   // «толщина» стекла у кромки, пикселей (сила преломления)
 uniform float u_light;   // откуда падает свет, радианы (0 — сверху, по часовой)
@@ -35,9 +37,11 @@ float sdRB(vec2 p, vec2 b, float r) {
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
 }
 
-void main() {
+`;
+
+const GLSL_BODY = `
     vec2 size = vec2(u_sw, u_sh);
-    vec2 px = cogl_tex_coord_in[0].xy * size;
+    vec2 px = cogl_tex_coord0_in.xy * size;
     vec2 b = vec2(u_w, u_h) * 0.5;
     vec2 c = vec2(u_x, u_y) + b;
     // верхний край продлеваем вверх, чтобы у него не было ни линзы, ни блика
@@ -73,7 +77,7 @@ void main() {
     vec2 uv = (px + off) / size;
     // расслоение цветов: у синего коэффициент преломления чуть больше
     vec2 dv = off * 0.06 / size;
-    vec3 col = vec3(texture2D(tex, uv - dv).r, texture2D(tex, uv).g, texture2D(tex, uv + dv).b);
+    vec3 col = vec3(texture2D(cogl_sampler0, uv - dv).r, texture2D(cogl_sampler0, uv).g, texture2D(cogl_sampler0, uv + dv).b);
 
     // насыщенность и яркость, затем тёмная тонировка под чёрную каплю
     float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
@@ -92,7 +96,6 @@ void main() {
     col = 1.0 - (1.0 - col) * (1.0 - hl);
     float alpha = a * u_alpha;
     cogl_color_out = vec4(col * alpha, alpha);
-}
 `;
 
 function floatValue(x) {
@@ -102,19 +105,53 @@ function floatValue(x) {
     return v;
 }
 
-const LiquidEffect = GObject.registerClass(class LiquidEffect extends Clutter.ShaderEffect {
-    _init() {
-        super._init({shader_type: Clutter.ShaderType.FRAGMENT_SHADER});
-        this.set_shader_source(GLSL);
-        this.set_uniform_value('tex', 0);
-    }
+let EffectClass = null;
 
-    setUniforms(u) {
-        for (const [k, v] of Object.entries(u))
-            this.set_uniform_value(k, floatValue(v));
-        this.queue_repaint();
+/**
+ * Шейдер стекла — Clutter.ShaderEffect. Его API менялся: в GNOME 46–50 — исходник GLSL целиком
+ * (set_shader_source; перечисление ShaderType убрано в 48 — не используем), в GNOME 51 — фрагмент
+ * Cogl.Snippet (vfunc get_static_snippet). Класс создаётся при первом использовании под нужную версию,
+ * чтобы ошибка не роняла всё расширение (тогда включается запасное размытие).
+ */
+function liquidEffectClass() {
+    if (EffectClass)
+        return EffectClass;
+    const legacy = typeof Clutter.ShaderEffect.prototype.set_shader_source === 'function';
+    const methods = {
+        setUniforms(u) {
+            for (const [k, v] of Object.entries(u))
+                this.set_uniform_value(k, floatValue(v));
+            this.queue_repaint();
+        },
+    };
+    if (legacy) {
+        const source = `uniform sampler2D tex;\n${GLSL_DECL}\nvoid main() {${GLSL_BODY
+            .replaceAll('cogl_tex_coord0_in', 'cogl_tex_coord_in[0]').replaceAll('cogl_sampler0', 'tex')}}\n`;
+        EffectClass = GObject.registerClass(class LiquidEffect46 extends Clutter.ShaderEffect {
+            _init() {
+                super._init();
+                this.set_shader_source(source);
+                this.set_uniform_value('tex', 0);
+            }
+
+            setUniforms(u) {
+                methods.setUniforms.call(this, u);
+            }
+        });
+    } else {
+        const snippet = Cogl.Snippet.new(Cogl.SnippetHook.FRAGMENT, GLSL_DECL, GLSL_BODY);
+        EffectClass = GObject.registerClass(class LiquidEffect51 extends Clutter.ShaderEffect {
+            vfunc_get_static_snippet() {
+                return snippet;
+            }
+
+            setUniforms(u) {
+                methods.setUniforms.call(this, u);
+            }
+        });
     }
-});
+    return EffectClass;
+}
 
 export class LiquidGlass {
     /** @param parent — капля; @param below — актёр, под которым лежит стекло (форма капли) */
@@ -126,14 +163,23 @@ export class LiquidGlass {
         // правильном порядке. Копию всей группы окон GNOME сделать нельзя (она не рисуется), поэтому
         // окна копируются по одному, как в обзоре GNOME. Окна заодно закрывают места, где GNOME
         // ради экономии не рисует обои под окнами.
-        this._holder = new Clutter.Actor({reactive: false});
-        // копия обоев; GNOME не рисует обои под окнами, поэтому под ней — подложка цвета обоев,
-        // чтобы там не было чёрных дыр (в режиме с окнами эти места закрыты копиями окон)
-        this._bgBase = this._makeBackground();
-        if (this._bgBase)
-            this._holder.add_child(this._bgBase);
-        this._bgClone = new Clutter.Clone({source: Main.layoutManager._backgroundGroup, reactive: false});
-        this._holder.add_child(this._bgClone);
+        // держатель — размером ровно со слой стекла: размытие считается только по этой области
+        this._holder = new St.Widget({layout_manager: new Clutter.FixedLayout(), reactive: false, clip_to_allocation: true});
+        // внутри — копии в экранных координатах (сдвиг задаётся в show())
+        this._inner = new Clutter.Actor({reactive: false});
+        this._holder.add_child(this._inner);
+        // свои обои через стандартный загрузчик GNOME: он сам грузит и подменяет картинку
+        // (а в копии обоев GNOME были бы дыры там, где под окнами он их не рисует)
+        this._bgBox = new Clutter.Actor({reactive: false, layout_manager: new Clutter.BinLayout()});   // обои растягиваются на весь монитор
+        this._inner.add_child(this._bgBox);
+        try {
+            this._bgManager = new Background.BackgroundManager({
+                container: this._bgBox, monitorIndex: Main.layoutManager.primaryIndex, controlPosition: false, vignette: false,
+            });
+        } catch (e) {
+            logError(e, 'droplet: glass background');
+            this._bgBox.add_child(new Clutter.Clone({source: Main.layoutManager._backgroundGroup, reactive: false}));
+        }
         this._winClones = [];
         try {
             this._holder.add_effect(new Shell.BlurEffect({mode: Shell.BlurMode.ACTOR, radius: 14, brightness: 0.85}));
@@ -147,7 +193,7 @@ export class LiquidGlass {
         global.window_manager.connectObject('map', rebuild, 'destroy', rebuild, 'minimize', rebuild,
             'unminimize', rebuild, 'switch-workspace', rebuild, this);
         this._rebuild();
-        this._fx = new LiquidEffect();
+        this._fx = new (liquidEffectClass())();
         this.actor.add_effect(this._fx);
         this._on = false;
     }
@@ -157,19 +203,28 @@ export class LiquidGlass {
      * x, top, w, bottom, r — область стекла и радиус нижних углов.
      */
     show(mon, islandX, x, top, w, bottom, r, alpha = 1) {
-        // слой: на всю ширину монитора от его левого края, сверху экрана
-        const ox = mon.x - islandX;
-        if (this._mon !== `${mon.x},${mon.y},${mon.width}`) {
-            this._mon = `${mon.x},${mon.y},${mon.width}`;
-            this.actor.set_size(mon.width, MAX_H);
-            // копии — в координатах экрана: держатель стоит в начале экрана
-            this._holder.set_position(-mon.x, -mon.y);
-            this._holder.set_size(global.stage.width, global.stage.height);
+        // слой: по центру монитора, не шире MAX_W, от верха экрана
+        const lw = Math.min(mon.width, MAX_W);
+        const left = Math.round(mon.x + (mon.width - lw) / 2);   // экранная x слоя
+        const ox = left - islandX;
+        const key = `${mon.x},${mon.y},${mon.width},${mon.height}`;
+        if (this._mon !== key) {
+            this._mon = key;
+            this.actor.set_size(lw, MAX_H);
+            this._holder.set_size(lw, MAX_H);
+            this._inner.set_position(-left, -mon.y);
+            this._bgBox.set_position(mon.x, mon.y);
+            this._bgBox.set_size(mon.width, mon.height);
+            for (const c of this._bgBox.get_children())
+                c.set_size(mon.width, mon.height);
         }
         this.actor.set_position(ox, 0);
+        // копии окон перестраиваются, только пока стекло видно
+        if (this._dirty)
+            this._rebuild();
         this._fx.setUniforms({
             u_x: x - ox, u_y: top, u_w: w, u_h: Math.max(1, bottom - top), u_r: r,
-            u_sw: mon.width, u_sh: MAX_H, u_alpha: alpha,
+            u_sw: lw, u_sh: MAX_H, u_alpha: alpha,
             u_thick: 26 * this._settings.get_int('glass-refraction') / 100,
             u_light: this._settings.get_int('glass-light-angle') * Math.PI / 180,
         });
@@ -191,35 +246,10 @@ export class LiquidGlass {
         this.actor.visible = false;
     }
 
-    _makeBackground() {
-        try {
-            const idx = Main.layoutManager.primaryIndex;
-            const mon = Main.layoutManager.primaryMonitor;
-            const mgr = Main.layoutManager._bgManagers?.[idx];
-            const src = mgr?.backgroundActor?.content?.background;
-            if (!src)
-                return null;
-            const bg = new Meta.BackgroundActor({meta_display: global.display, monitor: idx, reactive: false});
-            bg.content.set({background: src, vignette: false});
-            bg.set_position(mon.x, mon.y);
-            bg.set_size(mon.width, mon.height);
-            // обои поменяли — берём новые
-            mgr.connectObject('changed', () => {
-                const b = mgr.backgroundActor?.content?.background;
-                if (b)
-                    bg.content.set({background: b});
-            }, this);
-            this._bgMgr = mgr;
-            return bg;
-        } catch (e) {
-            logError(e, 'droplet: glass background');
-            return null;
-        }
-    }
-
     _queueRebuild() {
-        if (this._rebuildId)
-            return;
+        this._dirty = true;
+        if (this._rebuildId || !this._on)
+            return;   // стекло не видно — перестроим, когда покажется
         this._rebuildId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
             this._rebuildId = 0;
             this._rebuild();
@@ -229,6 +259,7 @@ export class LiquidGlass {
 
     /** Копии видимых окон текущего рабочего стола, снизу вверх; каждая привязана к своему окну. */
     _rebuild() {
+        this._dirty = false;
         for (const c of this._winClones)
             c.destroy();
         this._winClones = [];
@@ -242,7 +273,7 @@ export class LiquidGlass {
             const clone = new Clutter.Clone({source: actor, reactive: false});
             // окно двигается — копия за ним (координаты окна — экранные, как у держателя)
             clone.add_constraint(new Clutter.BindConstraint({source: actor, coordinate: Clutter.BindCoordinate.POSITION}));
-            this._holder.add_child(clone);
+            this._inner.add_child(clone);
             this._winClones.push(clone);
         }
     }
@@ -252,7 +283,8 @@ export class LiquidGlass {
             GLib.source_remove(this._rebuildId);
         global.display.disconnectObject(this);
         global.window_manager.disconnectObject(this);
-        this._bgMgr?.disconnectObject(this);
+        this._bgManager?.destroy();
+        this._bgManager = null;
         this._settings.disconnectObject(this);
         this.actor.destroy();
     }
