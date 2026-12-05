@@ -353,66 +353,115 @@
   box-shadow: none;
 }
 
-/* ---------- элементы быстрых настроек в стиле капли (класс droplet-glass-qs — на всей рамке меню:
-   раскрытые списки лежат не внутри .quick-settings, а рядом) */
+/* ---------- элементы быстрых настроек — стеклянные плитки, как в Пункте управления macOS
+   (класс droplet-glass-qs ставится на всю рамку меню и на раскрытые списки: они лежат не внутри
+   .quick-settings, а рядом). Правила и для GNOME 51 (.quick-toggle-has-menu, .quick-toggle-menu-button),
+   и для 46–50 (.quick-menu-toggle, .quick-toggle-arrow). !important — чтобы перебить все сочетания
+   :checked/:hover/:focus темы. */
+
+/* плитка: полупрозрачное стекло, светлая кромка и блик сверху */
 .droplet-glass-qs .quick-toggle,
-.droplet-glass-qs .quick-menu-toggle .quick-toggle-arrow,
+.droplet-glass-qs .quick-toggle-has-menu,
+.droplet-glass-qs .quick-menu-toggle,
 .droplet-glass-qs .icon-button,
-.droplet-glass-qs .button {
-  background-color: rgba(255,255,255,0.10);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.10);
-  color: #fff;
+.droplet-glass-qs .button,
+.droplet-glass-qs .quick-slider {
+  background-color: rgba(255,255,255,0.13) !important;
+  border: 1px solid rgba(255,255,255,0.20);
+  box-shadow: inset 0 1px 1px rgba(255,255,255,0.28) !important;
+  color: #fff !important;
 }
 .droplet-glass-qs .quick-toggle:hover,
-.droplet-glass-qs .quick-menu-toggle .quick-toggle-arrow:hover,
 .droplet-glass-qs .icon-button:hover,
 .droplet-glass-qs .button:hover {
-  background-color: rgba(255,255,255,0.17);
+  background-color: rgba(255,255,255,0.20) !important;
 }
 .droplet-glass-qs .quick-toggle:active,
-.droplet-glass-qs .quick-menu-toggle .quick-toggle-arrow:active,
 .droplet-glass-qs .icon-button:active,
 .droplet-glass-qs .button:active {
-  background-color: rgba(255,255,255,0.24);
+  background-color: rgba(255,255,255,0.27) !important;
 }
-/* включённое — синим, как у Apple */
+.droplet-glass-qs .quick-toggle:focus,
+.droplet-glass-qs .icon-button:focus,
+.droplet-glass-qs .button:focus {
+  border-color: rgba(255,255,255,0.55);
+}
+
+/* включённая плитка остаётся стеклом (чуть светлее) — включённость видна по кругу с иконкой */
 .droplet-glass-qs .quick-toggle:checked,
-.droplet-glass-qs .quick-toggle:checked:hover,
-.droplet-glass-qs .quick-toggle:checked:focus,
-.droplet-glass-qs .quick-menu-toggle .quick-toggle-arrow:checked,
-.droplet-glass-qs .quick-menu-toggle .quick-toggle-arrow:checked:hover,
-.droplet-glass-qs .quick-menu-toggle .quick-toggle-arrow:checked:focus {
-  background-color: rgba(10,132,255,0.92);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.22);
+.droplet-glass-qs .quick-toggle-has-menu:checked,
+.droplet-glass-qs .quick-menu-toggle:checked {
+  background-color: rgba(255,255,255,0.19) !important;
+}
+
+/* переключатель со стрелкой — одна плитка: внутренние части прозрачные */
+.droplet-glass-qs .quick-toggle-has-menu .quick-toggle,
+.droplet-glass-qs .quick-toggle-has-menu .quick-toggle-menu-button,
+.droplet-glass-qs .quick-menu-toggle .quick-toggle,
+.droplet-glass-qs .quick-menu-toggle .quick-toggle-arrow {
+  background-color: transparent !important;
+  border-width: 0;
+  box-shadow: none !important;
+  color: #fff !important;
+}
+.droplet-glass-qs .quick-toggle-has-menu .quick-toggle:hover,
+.droplet-glass-qs .quick-toggle-has-menu .quick-toggle-menu-button:hover,
+.droplet-glass-qs .quick-menu-toggle .quick-toggle:hover,
+.droplet-glass-qs .quick-menu-toggle .quick-toggle-arrow:hover {
+  background-color: rgba(255,255,255,0.08) !important;
+}
+.droplet-glass-qs .quick-toggle-has-menu .quick-toggle-separator,
+.droplet-glass-qs .quick-toggle-has-menu:checked .quick-toggle-separator {
+  background-color: rgba(255,255,255,0.18);
+}
+.droplet-glass-qs .quick-menu-toggle .quick-toggle-arrow,
+.droplet-glass-qs .quick-menu-toggle .quick-toggle-arrow:checked {
+  border-color: rgba(255,255,255,0.18);
+}
+
+/* иконка в круге: выключено — стеклянный круг, включено — белый круг с синей иконкой */
+.droplet-glass-qs .quick-toggle .quick-toggle-icon {
+  padding: 7px;
+  border-radius: 999px;
+  background-color: rgba(255,255,255,0.16);
   color: #fff;
 }
-.droplet-glass-qs .quick-toggle:checked:hover,
-.droplet-glass-qs .quick-menu-toggle .quick-toggle-arrow:checked:hover {
-  background-color: rgba(64,156,255,0.95);
+.droplet-glass-qs .quick-toggle:checked .quick-toggle-icon {
+  background-color: #fff;
+  color: #0a84ff;
 }
-.droplet-glass-qs .quick-menu-toggle .quick-toggle-arrow { border-color: rgba(255,255,255,0.14); }
-.droplet-glass-qs .quick-menu-toggle .quick-toggle-arrow:checked { border-color: rgba(255,255,255,0.32); }
-.droplet-glass-qs .quick-toggle-subtitle { color: rgba(255,255,255,0.7); }
+.droplet-glass-qs .quick-toggle .quick-toggle-title { font-weight: bold; color: #fff; }
+.droplet-glass-qs .quick-toggle .quick-toggle-subtitle { color: rgba(255,255,255,0.68); }
 
-/* ползунки — как в капле: толще, белая заливка, белая ручка */
+/* ползунки — в своих плитках, дорожка толще, заливка и ручка белые */
+.droplet-glass-qs .quick-slider {
+  border-radius: 22px;
+  padding: 4px 8px;
+}
+.droplet-glass-qs .quick-slider .icon-button {
+  background-color: transparent !important;
+  border-width: 0;
+  box-shadow: none !important;
+}
+.droplet-glass-qs .quick-slider .slider-bin:focus {
+  background-color: rgba(255,255,255,0.10) !important;
+  box-shadow: none !important;
+}
 .droplet-glass-qs .slider,
 .slider.droplet-glass-qs {
   -barlevel-height: 6px;
-  -barlevel-background-color: rgba(255,255,255,0.16);
+  -barlevel-background-color: rgba(255,255,255,0.22);
   -barlevel-active-background-color: #fff;
-  -slider-handle-radius: 9px;
+  -slider-handle-radius: 8px;
   color: #fff;
-}
-.droplet-glass-qs .quick-slider .slider-bin:focus {
-  background-color: rgba(255,255,255,0.12);
-  box-shadow: none !important;
 }
 
 /* раскрытый список (Wi-Fi, Bluetooth…) — тёмное стекло поверх */
 .droplet-glass-qs .quick-toggle-menu,
 .quick-toggle-menu.droplet-glass-qs {
-  background-color: rgba(24,24,28,0.55);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.08);
+  background-color: rgba(24,24,28,0.55) !important;
+  border: 1px solid rgba(255,255,255,0.14);
+  box-shadow: inset 0 1px 1px rgba(255,255,255,0.12);
 }
 .droplet-glass-qs .quick-toggle-menu .popup-menu-item:hover,
 .droplet-glass-qs .quick-toggle-menu .popup-menu-item:focus,
@@ -421,6 +470,6 @@
   background-color: rgba(255,255,255,0.10);
 }
 .droplet-glass-qs .quick-toggle-menu .header .icon,
-.quick-toggle-menu.droplet-glass-qs .header .icon { background-color: rgba(255,255,255,0.14); }
+.quick-toggle-menu.droplet-glass-qs .header .icon { background-color: rgba(255,255,255,0.16); color: #fff; }
 .droplet-glass-qs .quick-toggle-menu .header .icon.active,
-.quick-toggle-menu.droplet-glass-qs .header .icon.active { background-color: #0a84ff; }
+.quick-toggle-menu.droplet-glass-qs .header .icon.active { background-color: #fff; color: #0a84ff; }
