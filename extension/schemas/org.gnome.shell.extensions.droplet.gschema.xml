@@ -137,6 +137,10 @@
       <default>true</default>
       <summary>Показывать окна под стеклом (иначе — только обои)</summary>
     </key>
+    <key name="glass-menus" type="b">
+      <default>true</default>
+      <summary>Жидкое стекло под меню быстрых настроек GNOME</summary>
+    </key>
     <key name="glass-style" type="s">
       <choices><choice value="clear"/><choice value="frosted"/></choices>
       <default>'clear'</default>

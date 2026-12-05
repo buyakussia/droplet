@@ -345,3 +345,10 @@
   text-shadow: 0 1px 3px rgba(0,0,0,0.55);
   icon-shadow: 0 1px 3px rgba(0,0,0,0.55);
 }
+
+/* ---------- жидкое стекло под меню быстрых настроек: родной фон почти прозрачный */
+.droplet-glass-menus .popup-menu-content.quick-settings {
+  background-color: rgba(18,18,20,0.10);
+  border-color: rgba(255,255,255,0.0);
+  box-shadow: none;
+}

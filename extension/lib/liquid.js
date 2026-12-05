@@ -164,8 +164,13 @@ function liquidEffectClass() {
 
 export class LiquidGlass {
     /** @param parent — капля; @param below — актёр, под которым лежит стекло (форма капли) */
-    constructor(parent, below, settings) {
+    /**
+     * @param opts.follow — слой не по центру монитора, а вокруг самой формы (для меню у края экрана);
+     *   тогда координаты в show() — экранные, а родитель стоит в начале экрана
+     */
+    constructor(parent, below, settings, opts = {}) {
         this._settings = settings;
+        this._follow = Boolean(opts.follow);
         this.actor = new St.Widget({layout_manager: new Clutter.FixedLayout(), visible: false, opacity: 0, reactive: false, clip_to_allocation: true});
         parent.insert_child_below(this.actor, below);
         // что под стеклом: копия обоев и (по желанию) копии всех окон — каждое на своём месте и в
@@ -213,28 +218,41 @@ export class LiquidGlass {
      * x, top, w, bottom, r — область стекла и радиус нижних углов.
      */
     show(mon, islandX, x, top, w, bottom, r, alpha = 1, pill = null, island = false) {
-        // слой: по центру монитора, не шире MAX_W, от верха экрана
-        const lw = Math.min(mon.width, MAX_W);
-        const left = Math.round(mon.x + (mon.width - lw) / 2);   // экранная x слоя
+        // слой: у капли — по центру монитора, не шире MAX_W, от верха экрана;
+        // у меню — вокруг самой формы с запасом под линзу
+        let lw, lh, left, layerTop;
+        if (this._follow) {
+            const pad = 40;
+            left = Math.max(mon.x, Math.round(x - pad));
+            layerTop = Math.max(mon.y, Math.round(top - pad));
+            lw = Math.min(mon.x + mon.width - left, Math.round(w + 2 * pad));
+            lh = Math.min(mon.y + mon.height - layerTop, Math.round(bottom - top + 2 * pad));
+        } else {
+            lw = Math.min(mon.width, MAX_W);
+            lh = MAX_H;
+            left = Math.round(mon.x + (mon.width - lw) / 2);   // экранная x слоя
+            layerTop = mon.y;
+        }
         const ox = left - islandX;
-        const key = `${mon.x},${mon.y},${mon.width},${mon.height}`;
+        const oy = this._follow ? layerTop : 0;
+        const key = `${mon.x},${mon.y},${mon.width},${mon.height},${lw},${lh},${left},${layerTop}`;
         if (this._mon !== key) {
             this._mon = key;
-            this.actor.set_size(lw, MAX_H);
-            this._holder.set_size(lw, MAX_H);
-            this._inner.set_position(-left, -mon.y);
+            this.actor.set_size(lw, lh);
+            this._holder.set_size(lw, lh);
+            this._inner.set_position(-left, -layerTop);
             this._bgBox.set_position(mon.x, mon.y);
             this._bgBox.set_size(mon.width, mon.height);
             for (const c of this._bgBox.get_children())
                 c.set_size(mon.width, mon.height);
         }
-        this.actor.set_position(ox, 0);
+        this.actor.set_position(ox, oy);
         // копии окон перестраиваются, только пока стекло видно
         if (this._dirty)
             this._rebuild();
         this._fx.setUniforms({
-            u_x: x - ox, u_y: top, u_w: w, u_h: Math.max(1, bottom - top), u_r: r,
-            u_sw: lw, u_sh: MAX_H, u_alpha: alpha,
+            u_x: x - ox, u_y: top - oy, u_w: w, u_h: Math.max(1, bottom - top), u_r: r,
+            u_sw: lw, u_sh: lh, u_alpha: alpha,
             u_thick: 26 * this._settings.get_int('glass-refraction') / 100,
             u_light: this._settings.get_int('glass-light-angle') * Math.PI / 180,
             // «прозрачное» — как у Apple: почти без затемнения, яркая кромка; «матовое» — темнее

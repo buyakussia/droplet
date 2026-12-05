@@ -8,6 +8,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {Island} from './lib/island.js';
+import {MenuGlass} from './lib/menuglass.js';
 import {PanelStyle} from './lib/panel.js';
 import {Registry} from './lib/registry.js';
 import {dropSession} from './lib/art.js';
@@ -44,6 +45,11 @@ export default class DropletExtension extends Extension {
         addTopChrome(this._island);
         this._registry = new Registry(this._island, this._settings, this);
         this._panelStyle = new PanelStyle(this._settings);
+        try {
+            this._menuGlass = new MenuGlass(this._settings);
+        } catch (e) {
+            logError(e, 'droplet: menu glass');
+        }
         this._island.start();
 
         // только для автоматических тестов: управление каплей через org.gnome.Shell.Eval
@@ -80,6 +86,8 @@ export default class DropletExtension extends Extension {
         this._dateMenu?.container.set_opacity(255);
         this._dateMenu = null;
         delete globalThis.droplet;
+        this._menuGlass?.destroy();
+        this._menuGlass = null;
         this._panelStyle?.destroy();
         this._panelStyle = null;
         this._registry?.destroy();
