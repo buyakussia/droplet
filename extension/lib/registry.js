@@ -75,7 +75,8 @@ export class Registry {
         };
         island.onScroll = delta => this._nudgeVolume(delta);
         island.onSwipe = dir => {
-            const ring = ['home', ...(this._widgets.has('shelf') ? ['tray'] : []), 'widgets'];
+            // по порядку в пилюле: главные, избранное (таймер, заметки…), «Виджеты»
+            const ring = ['home', ...(this._widgets.has('shelf') ? ['tray'] : []), ...(this._favorites ?? []), 'widgets'];
             const cur = ring.includes(this._active) ? ring.indexOf(this._active) : ring.length - 1;
             this.showTab(ring[(cur + dir + ring.length) % ring.length]);
         };
@@ -209,7 +210,11 @@ export class Registry {
             const meta = WIDGETS.find(x => x.id === id);
             const b = new St.Button({style_class: 'droplet-grid-item', can_focus: true});
             const box = vbox({x_align: Clutter.ActorAlign.CENTER});
-            box.add_child(new St.Icon({icon_name: meta?.icon ?? 'view-grid-symbolic', style_class: `droplet-grid-icon ${id}`, x_align: Clutter.ActorAlign.CENTER}));
+            // цветной значок в духе iOS (icons/apps/<id>.svg); если такого нет — символ на цветной плитке
+            const app = Gio.File.new_for_path(`${this._extension.path}/icons/apps/${id}.svg`);
+            box.add_child(app.query_exists(null)
+                ? new St.Icon({gicon: new Gio.FileIcon({file: app}), style_class: 'droplet-grid-app', x_align: Clutter.ActorAlign.CENTER})
+                : new St.Icon({icon_name: meta?.icon ?? 'view-grid-symbolic', style_class: `droplet-grid-icon ${id}`, x_align: Clutter.ActorAlign.CENTER}));
             const label = new St.Label({text: meta?.short ?? meta?.title ?? id, style_class: 'droplet-grid-label', x_align: Clutter.ActorAlign.CENTER});
             label.clutter_text.ellipsize = 3;
             box.add_child(label);

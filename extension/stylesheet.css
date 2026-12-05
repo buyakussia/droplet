@@ -57,6 +57,7 @@
 .droplet-grid-icon.system { background-color: #32d74b; }
 .droplet-grid-icon.awake { background-color: #64d2ff; }
 .droplet-grid-icon.weather { background-color: #0a84ff; }
+.droplet-grid-app { icon-size: 44px; width: 44px; height: 44px; }
 .droplet-grid-label { font-size: 8.5pt; color: rgba(255,255,255,0.8); max-width: 72px; }
 
 /* стеклянная пилюля навигации (её фон рисуется вместе с каплей) */
