@@ -352,3 +352,68 @@
   border-color: rgba(255,255,255,0.0);
   box-shadow: none;
 }
+
+/* ---------- элементы быстрых настроек в стиле капли (только когда под меню жидкое стекло) */
+.droplet-glass-menus .quick-settings .quick-toggle,
+.droplet-glass-menus .quick-settings .quick-menu-toggle .quick-toggle-arrow,
+.droplet-glass-menus .quick-settings .icon-button,
+.droplet-glass-menus .quick-settings .button {
+  background-color: rgba(255,255,255,0.10);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.10);
+  color: #fff;
+}
+.droplet-glass-menus .quick-settings .quick-toggle:hover,
+.droplet-glass-menus .quick-settings .quick-menu-toggle .quick-toggle-arrow:hover,
+.droplet-glass-menus .quick-settings .icon-button:hover,
+.droplet-glass-menus .quick-settings .button:hover {
+  background-color: rgba(255,255,255,0.17);
+}
+.droplet-glass-menus .quick-settings .quick-toggle:active,
+.droplet-glass-menus .quick-settings .quick-menu-toggle .quick-toggle-arrow:active,
+.droplet-glass-menus .quick-settings .icon-button:active,
+.droplet-glass-menus .quick-settings .button:active {
+  background-color: rgba(255,255,255,0.24);
+}
+/* включённое — синим, как у Apple */
+.droplet-glass-menus .quick-settings .quick-toggle:checked,
+.droplet-glass-menus .quick-settings .quick-toggle:checked:hover,
+.droplet-glass-menus .quick-settings .quick-toggle:checked:focus,
+.droplet-glass-menus .quick-settings .quick-menu-toggle .quick-toggle-arrow:checked,
+.droplet-glass-menus .quick-settings .quick-menu-toggle .quick-toggle-arrow:checked:hover,
+.droplet-glass-menus .quick-settings .quick-menu-toggle .quick-toggle-arrow:checked:focus {
+  background-color: rgba(10,132,255,0.92);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.22);
+  color: #fff;
+}
+.droplet-glass-menus .quick-settings .quick-toggle:checked:hover,
+.droplet-glass-menus .quick-settings .quick-menu-toggle .quick-toggle-arrow:checked:hover {
+  background-color: rgba(64,156,255,0.95);
+}
+.droplet-glass-menus .quick-settings .quick-menu-toggle .quick-toggle-arrow { border-color: rgba(255,255,255,0.14); }
+.droplet-glass-menus .quick-settings .quick-menu-toggle .quick-toggle-arrow:checked { border-color: rgba(255,255,255,0.32); }
+.droplet-glass-menus .quick-settings .quick-toggle-subtitle { color: rgba(255,255,255,0.7); }
+
+/* ползунки — как в капле: толще, белая заливка, белая ручка */
+.droplet-glass-menus .quick-settings .slider {
+  -barlevel-height: 6px;
+  -barlevel-background-color: rgba(255,255,255,0.16);
+  -barlevel-active-background-color: #fff;
+  -slider-handle-radius: 9px;
+  color: #fff;
+}
+.droplet-glass-menus .quick-settings .quick-slider .slider-bin:focus {
+  background-color: rgba(255,255,255,0.12);
+  box-shadow: none !important;
+}
+
+/* раскрытый список (Wi-Fi, Bluetooth…) — тёмное стекло поверх */
+.droplet-glass-menus .quick-settings .quick-toggle-menu {
+  background-color: rgba(24,24,28,0.55);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.08);
+}
+.droplet-glass-menus .quick-settings .quick-toggle-menu .popup-menu-item:hover,
+.droplet-glass-menus .quick-settings .quick-toggle-menu .popup-menu-item:focus {
+  background-color: rgba(255,255,255,0.10);
+}
+.droplet-glass-menus .quick-settings .quick-toggle-menu .header .icon { background-color: rgba(255,255,255,0.14); }
+.droplet-glass-menus .quick-settings .quick-toggle-menu .header .icon.active { background-color: #0a84ff; }
