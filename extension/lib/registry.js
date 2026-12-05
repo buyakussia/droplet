@@ -87,7 +87,8 @@ export class Registry {
                     this.showTab('home', true);
             },
             'changed::shelf-files', () => this._syncBadge(),
-            'changed::favorites', () => this._syncTabs(), this);
+            'changed::favorites', () => this._syncTabs(),
+            'changed::widget-icons', () => this._rebuildGrid(), this);
         island.connectObject('state-changed', (_i, state) => {
             for (const w of this._widgets.values())
                 w.onStateChanged?.(state);
@@ -211,7 +212,8 @@ export class Registry {
             const b = new St.Button({style_class: 'droplet-grid-item', can_focus: true});
             const box = vbox({x_align: Clutter.ActorAlign.CENTER});
             // цветной значок в духе iOS (icons/apps/<id>.svg); если такого нет — символ на цветной плитке
-            const app = Gio.File.new_for_path(`${this._extension.path}/icons/apps/${id}.svg`);
+            const sub = this._settings.get_string('widget-icons') === 'color' ? '' : 'clear/';
+            const app = Gio.File.new_for_path(`${this._extension.path}/icons/apps/${sub}${id}.svg`);
             box.add_child(app.query_exists(null)
                 ? new St.Icon({gicon: new Gio.FileIcon({file: app}), style_class: 'droplet-grid-app', x_align: Clutter.ActorAlign.CENTER})
                 : new St.Icon({icon_name: meta?.icon ?? 'view-grid-symbolic', style_class: `droplet-grid-icon ${id}`, x_align: Clutter.ActorAlign.CENTER}));
@@ -423,6 +425,19 @@ export class Registry {
         this._grid = this._buildGrid();
         this._syncTabs();
         this._updateCompact();
+    }
+
+    /** Пересобрать меню «Виджеты» (сменился стиль значков); если оно открыто — показать заново. */
+    _rebuildGrid() {
+        const shown = this._active === 'widgets' && this._pageBin.child === this._grid;
+        if (shown)
+            this._pageBin.set_child(null);
+        this._grid?.destroy();
+        this._grid = this._buildGrid();
+        if (shown) {
+            this._active = null;
+            this.showTab('widgets', true);
+        }
     }
 
     // ------------------------------------------------------------------ служебное

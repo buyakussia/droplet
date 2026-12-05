@@ -141,6 +141,11 @@
       <default>true</default>
       <summary>Жидкое стекло под меню быстрых настроек GNOME</summary>
     </key>
+    <key name="widget-icons" type="s">
+      <choices><choice value="clear"/><choice value="color"/></choices>
+      <default>'clear'</default>
+      <summary>Значки в меню виджетов: clear — прозрачное стекло, color — цветные</summary>
+    </key>
     <key name="glass-style" type="s">
       <choices><choice value="clear"/><choice value="frosted"/></choices>
       <default>'clear'</default>

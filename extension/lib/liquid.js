@@ -45,7 +45,7 @@ float sdBox(vec2 p, vec2 b, float rt, float rb) {
 // Одна стеклянная форма: преломление по закону Снелла у кромки, блик, тонировка.
 // Возвращает цвет (premultiplied) с прозрачностью.
 // th — толщина кромки (сила линзы), disp — дисперсия, tint — добавка затемнения
-vec4 glassAt(vec2 px, vec2 size, vec2 c, vec2 b, float rt, float rb, float alpha, float th, float disp, float tint) {
+vec4 glassAt(vec2 px, vec2 size, vec2 c, vec2 b, float rt, float rb, float alpha, float th, float disp, float tint, float gl) {
     float d = sdBox(px - c, b, rt, rb);
     float a = 1.0 - smoothstep(-0.7, 0.7, d);
     if (a <= 0.001)
@@ -80,10 +80,11 @@ vec4 glassAt(vec2 px, vec2 size, vec2 c, vec2 b, float rt, float rb, float alpha
     float facing = dot(n2, Ld);
     float lit = 0.35 + 0.65 * max(facing, 0.0) + 0.25 * max(-facing, 0.0);
     float rim = (1.0 - smoothstep(0.0, 1.6, -d)) * lit;
-    float inner = (1.0 - smoothstep(0.0, 10.0, -d)) * 0.16 * lit;
-    float fres = pow(1.0 - max(N.z, 0.0), 3.0) * 0.35 * lit;
+    float inner = (1.0 - smoothstep(0.0, 10.0, -d)) * 0.16 * lit * (0.4 + 0.6 * gl);
+    // gl — сила объёмного блика (Френель и отражение): у низкой пилюли он ложится второй линией у края
+    float fres = pow(1.0 - max(N.z, 0.0), 3.0) * 0.35 * lit * gl;
     vec3 L = normalize(vec3(Ld, 0.8));
-    float spec = pow(max(reflect(-L, N).z, 0.0), 30.0) * (1.0 - s) * 0.45;
+    float spec = pow(max(reflect(-L, N).z, 0.0), 30.0) * (1.0 - s) * 0.45 * gl;
     float hl = clamp((rim * 0.9 + inner + fres + spec) * u_rim, 0.0, 1.0);
     col = 1.0 - (1.0 - col) * (1.0 - hl);
     float aa = a * alpha;
@@ -97,13 +98,13 @@ const GLSL_BODY = `
     // капля: верх продлён вверх (он уходит в непрозрачную часть), скругление только снизу
     vec2 b = vec2(u_w, u_h + u_ext) * 0.5;
     vec2 c = vec2(u_x, u_y - u_ext) + b;
-    vec4 o = glassAt(px, size, c, b, u_rt, u_r, u_alpha, u_thick, 0.07, 0.0);
+    vec4 o = glassAt(px, size, c, b, u_rt, u_r, u_alpha, u_thick, 0.07, 0.0, 1.0);
     // пилюля навигации — стеклянная «таблетка»: она низкая, поэтому линза тоньше (иначе всё под ней
     // искажено и в радужных разводах), почти без дисперсии и чуть темнее, чтобы иконки читались
     if (u_pw > 1.0 && u_palpha > 0.001) {
         vec2 pb = vec2(u_pw, u_ph) * 0.5;
         float pth = min(u_thick * 0.55, pb.y * 0.5);
-        vec4 p2 = glassAt(px, size, vec2(u_px, u_py) + pb, pb, pb.y, pb.y, u_palpha, pth, 0.03, 0.14);
+        vec4 p2 = glassAt(px, size, vec2(u_px, u_py) + pb, pb, pb.y, pb.y, u_palpha, pth, 0.03, 0.14, 0.0);
         o = p2 + o * (1.0 - p2.a);
     }
     cogl_color_out = o;

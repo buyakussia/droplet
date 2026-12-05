@@ -151,6 +151,11 @@ export default class DropletPreferences extends ExtensionPreferences {
         gstyle.selected = settings.get_string('glass-style') === 'frosted' ? 1 : 0;
         gstyle.connect('notify::selected', () => settings.set_string('glass-style', gstyle.selected ? 'frosted' : 'clear'));
         look.add(gstyle);
+        const icons = new Adw.ComboRow({title: 'Значки виджетов', subtitle: 'В меню «Виджеты»: прозрачное стекло или цветные плитки',
+            model: Gtk.StringList.new(['Прозрачные', 'Цветные'])});
+        icons.selected = settings.get_string('widget-icons') === 'color' ? 1 : 0;
+        icons.connect('notify::selected', () => settings.set_string('widget-icons', icons.selected ? 'color' : 'clear'));
+        look.add(icons);
         const refr = Adw.SpinRow.new_with_range(0, 250, 10);
         refr.title = 'Преломление у кромки, %';
         refr.subtitle = 'Насколько сильно стекло изгибает фон у краёв (толщина стекла)';
