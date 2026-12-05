@@ -146,6 +146,7 @@ export const Island = GObject.registerClass({
             'changed::glass-blur', () => this._kick(),
             'changed::glass-refraction', () => this._kick(),
             'changed::glass-light-angle', () => this._kick(),
+            'changed::glass-style', () => this._kick(),
             'changed::notch-width', () => this._kick(),
             'changed::show-bubble', () => this._kick(),
             'changed::animation-speed', () => this._applySpeed(), this);
@@ -673,7 +674,9 @@ export const Island = GObject.registerClass({
         // выше уровня стекла капля непрозрачно-чёрная — размывать там нечего
         const top = Math.max(0, H * this._settings.get_int('glass-level') / 100 - 8);
         if (this._liquid)
-            this._glass.show(this._monitor(), this._islandX ?? 0, this._ox, top, W, H, r, this._glassAlpha);
+            this._glass.show(this._monitor(), this._islandX ?? 0, this._ox, top, W, H, r, this._glassAlpha,
+                this._tabsGeo ? {x: this._tabsGeo.x, y: this._tabsGeo.y, w: this._tabsGeo.w, h: this._tabsGeo.h,
+                    alpha: this._tabsGeo.alpha * this._glassAlpha} : null);
         else
             this._glass.show(this._ox, top, W, H, r);
     }
@@ -882,6 +885,8 @@ export const Island = GObject.registerClass({
                 finish: this.lowPower ? 'black' : this._settings.get_string('finish'),
                 // под жидким стеклом заливка почти прозрачная — цвет и тонировку даёт шейдер
                 glassAlpha: this._liquid && this._settings.get_boolean('glass-blur') && !this._floating() ? 0.12 : 0.62,
+                // пилюля навигации тоже из жидкого стекла — серую заливку почти убираем
+                tabsGlass: Boolean(this._liquid && this._glass._on),
                 glassLevel: this._settings.get_int('glass-level') / 100,
                 outline: this._settings.get_boolean('outline'),
                 color: [0, 0, 0, 1],

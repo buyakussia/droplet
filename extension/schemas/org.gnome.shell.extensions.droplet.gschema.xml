@@ -137,6 +137,11 @@
       <default>true</default>
       <summary>Показывать окна под стеклом (иначе — только обои)</summary>
     </key>
+    <key name="glass-style" type="s">
+      <choices><choice value="clear"/><choice value="frosted"/></choices>
+      <default>'clear'</default>
+      <summary>Стиль жидкого стекла: clear — прозрачное, как у Apple; frosted — матовое и темнее</summary>
+    </key>
     <key name="glass-refraction" type="i">
       <range min="0" max="250"/>
       <default>100</default>

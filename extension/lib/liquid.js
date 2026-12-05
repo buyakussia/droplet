@@ -27,75 +27,81 @@ const MAX_W = 1400;  // и шире тоже: размытие считаетс�
 
 const GLSL_DECL = `
 uniform float u_x, u_y, u_w, u_h, u_r, u_sw, u_sh, u_alpha;
+uniform float u_px, u_py, u_pw, u_ph, u_palpha;   // пилюля навигации (u_pw = 0 — нет)
 uniform float u_thick;   // «толщина» стекла у кромки, пикселей (сила преломления)
 uniform float u_light;   // откуда падает свет, радианы (0 — сверху, по часовой)
+uniform float u_tint;    // затемнение: 0 — прозрачное стекло, больше — темнее (матовое)
+uniform float u_rim;     // яркость блика по кромке
 
-// SDF прямоугольника, скруглённого только снизу (верх капли уходит в непрозрачную часть)
-float sdRB(vec2 p, vec2 b, float r) {
-    r = p.y > 0.0 ? r : 0.0;
+// SDF скруглённого прямоугольника; rt — скругление сверху, rb — снизу
+float sdBox(vec2 p, vec2 b, float rt, float rb) {
+    float r = p.y > 0.0 ? rb : rt;
     vec2 q = abs(p) - b + r;
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
 }
 
+// Одна стеклянная форма: преломление по закону Снелла у кромки, блик, тонировка.
+// Возвращает цвет (premultiplied) с прозрачностью.
+vec4 glassAt(vec2 px, vec2 size, vec2 c, vec2 b, float rt, float rb, float alpha) {
+    float d = sdBox(px - c, b, rt, rb);
+    float a = 1.0 - smoothstep(-0.7, 0.7, d);
+    if (a <= 0.001)
+        return vec4(0.0);
+    float band = max(u_thick * 1.15, 1.0);
+    // направление кромки — по контуру со скруглением не меньше полосы линзы (без «складки» в углах)
+    float rnt = rt > 0.5 ? max(rt, band) : 0.0;
+    float rnb = max(rb, band);
+    float e = 1.5;
+    vec2 n2 = vec2(sdBox(px - c + vec2(e, 0.0), b, rnt, rnb) - sdBox(px - c - vec2(e, 0.0), b, rnt, rnb),
+                   sdBox(px - c + vec2(0.0, e), b, rnt, rnb) - sdBox(px - c - vec2(0.0, e), b, rnt, rnb));
+    n2 = n2 / max(length(n2), 1e-4);
+    // кромка — скруглённый край толстого стекла: высота по четверти окружности
+    float s = clamp(-d / band, 0.0, 1.0);
+    float k1 = 1.0 - s;
+    float slope = k1 / max(sqrt(1.0 - k1 * k1), 0.1);
+    vec3 N = normalize(vec3(n2 * slope, 1.0));
+    vec3 T = refract(vec3(0.0, 0.0, -1.0), N, 1.0 / 1.5);
+    float depth = u_thick * (0.4 + 0.9 * (1.0 - s));
+    vec2 off = (T.xy / max(-T.z, 0.2)) * depth;
+    // лёгкое увеличение всей формы — как у линзы
+    vec2 mag = (px - c) * 0.025;
+    vec2 uv = (px + off - mag) / size;
+    vec2 dv = off * 0.09 / size;
+    vec3 col = vec3(SAMPLE(uv - dv).r, SAMPLE(uv).g, SAMPLE(uv + dv).b);
+    float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    col = mix(vec3(l), col, 1.35) * 1.03;
+    // затемнение — сильнее над ярким фоном, чтобы белый текст в капле читался
+    col = mix(col, vec3(0.03, 0.03, 0.04), clamp(u_tint + 0.32 * l, 0.0, 0.85));
+    // свет: тонкая яркая кромка (ярче на стороне к источнику), мягкое внутреннее свечение, Френель
+    vec2 Ld = vec2(sin(u_light), -cos(u_light));
+    float facing = dot(n2, Ld);
+    float lit = 0.35 + 0.65 * max(facing, 0.0) + 0.25 * max(-facing, 0.0);
+    float rim = (1.0 - smoothstep(0.0, 1.6, -d)) * lit;
+    float inner = (1.0 - smoothstep(0.0, 10.0, -d)) * 0.16 * lit;
+    float fres = pow(1.0 - max(N.z, 0.0), 3.0) * 0.35 * lit;
+    vec3 L = normalize(vec3(Ld, 0.8));
+    float spec = pow(max(reflect(-L, N).z, 0.0), 30.0) * (1.0 - s) * 0.45;
+    float hl = clamp((rim * 0.9 + inner + fres + spec) * u_rim, 0.0, 1.0);
+    col = 1.0 - (1.0 - col) * (1.0 - hl);
+    float aa = a * alpha;
+    return vec4(col * aa, aa);
+}
 `;
 
 const GLSL_BODY = `
     vec2 size = vec2(u_sw, u_sh);
     vec2 px = cogl_tex_coord0_in.xy * size;
-    vec2 b = vec2(u_w, u_h) * 0.5;
-    vec2 c = vec2(u_x, u_y) + b;
-    // верхний край продлеваем вверх, чтобы у него не было ни линзы, ни блика
-    vec2 bb = b + vec2(0.0, 40.0);
-    vec2 cc = c - vec2(0.0, 40.0);
-    float d = sdRB(px - cc, bb, u_r);
-    float a = 1.0 - smoothstep(-0.7, 0.7, d);
-    if (a <= 0.001) {
-        cogl_color_out = vec4(0.0);
-        return;
+    // капля: верх продлён вверх (он уходит в непрозрачную часть), скругление только снизу
+    vec2 b = vec2(u_w, u_h + 80.0) * 0.5;
+    vec2 c = vec2(u_x, u_y - 80.0) + b;
+    vec4 o = glassAt(px, size, c, b, 0.0, u_r, u_alpha);
+    // пилюля навигации — стеклянная «таблетка»
+    if (u_pw > 1.0 && u_palpha > 0.001) {
+        vec2 pb = vec2(u_pw, u_ph) * 0.5;
+        vec4 p2 = glassAt(px, size, vec2(u_px, u_py) + pb, pb, pb.y, pb.y, u_palpha);
+        o = p2 + o * (1.0 - p2.a);
     }
-    // Кромка — скруглённый край толстого стекла: высота поверхности по четверти окружности
-    // h(s) = sqrt(1 - (1 - s)^2), s = 0 у самого края, 1 — там, где стекло уже плоское.
-    float band = max(u_thick * 0.9, 1.0);
-    // направление наружу от кромки — градиент SDF контура со скруглением не меньше полосы линзы:
-    // иначе в углу, где низ переходит в бок, направление скачет и видна диагональная «складка»
-    float rn = max(u_r, band);
-    float e = 1.5;
-    vec2 n2 = vec2(sdRB(px - cc + vec2(e, 0.0), bb, rn) - sdRB(px - cc - vec2(e, 0.0), bb, rn),
-                   sdRB(px - cc + vec2(0.0, e), bb, rn) - sdRB(px - cc - vec2(0.0, e), bb, rn));
-    n2 = n2 / max(length(n2), 1e-4);
-    float s = clamp(-d / band, 0.0, 1.0);
-    float k1 = 1.0 - s;
-    float slope = k1 / max(sqrt(1.0 - k1 * k1), 0.12);      // dh/ds — у края круто, к середине ноль
-    // нормаль поверхности: наклонена наружу тем сильнее, чем круче край
-    vec3 N = normalize(vec3(n2 * slope, 1.0));
-    // взгляд сверху вниз сквозь стекло; закон Снелла: воздух (1.0) → стекло (1.5)
-    vec3 I = vec3(0.0, 0.0, -1.0);
-    vec3 T = refract(I, N, 1.0 / 1.5);
-    // смещение фона: луч проходит толщину стекла под углом преломления
-    float depth = u_thick * (0.35 + 0.65 * (1.0 - s));
-    vec2 off = (T.xy / max(-T.z, 0.2)) * depth;
-    vec2 uv = (px + off) / size;
-    // расслоение цветов: у синего коэффициент преломления чуть больше
-    vec2 dv = off * 0.06 / size;
-    vec3 col = vec3(texture2D(cogl_sampler0, uv - dv).r, texture2D(cogl_sampler0, uv).g, texture2D(cogl_sampler0, uv + dv).b);
-
-    // насыщенность и яркость, затем тёмная тонировка под чёрную каплю
-    float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-    col = mix(vec3(l), col, 1.3) * 1.04;
-    col = mix(col, vec3(0.04, 0.04, 0.05), 0.42);
-
-    // свет: блик ярче на гранях, обращённых к источнику; плюс отражение Френеля по краю
-    vec2 Ld = vec2(sin(u_light), -cos(u_light));             // направление НА источник (экран: y вниз)
-    vec3 L = normalize(vec3(Ld, 0.9));
-    vec3 R = reflect(-L, N);
-    float spec = pow(max(R.z, 0.0), 24.0) * (1.0 - s);
-    float facing = max(dot(n2, Ld), 0.0);
-    float fresnel = pow(1.0 - max(N.z, 0.0), 3.0);
-    float rim = (1.0 - smoothstep(0.0, 1.8, -d)) * (0.25 + 0.75 * facing);
-    float hl = clamp(spec * 0.5 + fresnel * (0.12 + 0.35 * facing) + rim * 0.55, 0.0, 1.0);
-    col = 1.0 - (1.0 - col) * (1.0 - hl);
-    float alpha = a * u_alpha;
-    cogl_color_out = vec4(col * alpha, alpha);
+    cogl_color_out = o;
 `;
 
 function floatValue(x) {
@@ -125,8 +131,8 @@ function liquidEffectClass() {
         },
     };
     if (legacy) {
-        const source = `uniform sampler2D tex;\n${GLSL_DECL}\nvoid main() {${GLSL_BODY
-            .replaceAll('cogl_tex_coord0_in', 'cogl_tex_coord_in[0]').replaceAll('cogl_sampler0', 'tex')}}\n`;
+        const source = `uniform sampler2D tex;\n#define SAMPLE(uv) texture2D(tex, uv)\n${GLSL_DECL}\nvoid main() {${GLSL_BODY
+            .replaceAll('cogl_tex_coord0_in', 'cogl_tex_coord_in[0]')}}\n`;
         EffectClass = GObject.registerClass(class LiquidEffect46 extends Clutter.ShaderEffect {
             _init() {
                 super._init();
@@ -139,7 +145,8 @@ function liquidEffectClass() {
             }
         });
     } else {
-        const snippet = Cogl.Snippet.new(Cogl.SnippetHook.FRAGMENT, GLSL_DECL, GLSL_BODY);
+        const snippet = Cogl.Snippet.new(Cogl.SnippetHook.FRAGMENT,
+            `#define SAMPLE(uv) texture2D(cogl_sampler0, uv)\n${GLSL_DECL}`, GLSL_BODY);
         EffectClass = GObject.registerClass(class LiquidEffect51 extends Clutter.ShaderEffect {
             vfunc_get_static_snippet() {
                 return snippet;
@@ -187,8 +194,9 @@ export class LiquidGlass {
             this._holder.add_effect(new Shell.BlurEffect({mode: Shell.BlurMode.ACTOR, sigma: 7, brightness: 0.85}));
         }
         this.actor.add_child(this._holder);
+        this._syncBlur();
         const rebuild = () => this._queueRebuild();
-        settings.connectObject('changed::glass-windows', rebuild, this);
+        settings.connectObject('changed::glass-windows', rebuild, 'changed::glass-style', () => this._syncBlur(), this);
         global.display.connectObject('restacked', rebuild, 'window-created', rebuild, this);
         global.window_manager.connectObject('map', rebuild, 'destroy', rebuild, 'minimize', rebuild,
             'unminimize', rebuild, 'switch-workspace', rebuild, this);
@@ -202,7 +210,7 @@ export class LiquidGlass {
      * Показать стекло. Координаты — в системе капли; islandX/mon — где сама капля на экране.
      * x, top, w, bottom, r — область стекла и радиус нижних углов.
      */
-    show(mon, islandX, x, top, w, bottom, r, alpha = 1) {
+    show(mon, islandX, x, top, w, bottom, r, alpha = 1, pill = null) {
         // слой: по центру монитора, не шире MAX_W, от верха экрана
         const lw = Math.min(mon.width, MAX_W);
         const left = Math.round(mon.x + (mon.width - lw) / 2);   // экранная x слоя
@@ -227,6 +235,11 @@ export class LiquidGlass {
             u_sw: lw, u_sh: MAX_H, u_alpha: alpha,
             u_thick: 26 * this._settings.get_int('glass-refraction') / 100,
             u_light: this._settings.get_int('glass-light-angle') * Math.PI / 180,
+            // «прозрачное» — как у Apple: почти без затемнения, яркая кромка; «матовое» — темнее
+            u_tint: this._clear() ? 0.1 : 0.4,
+            u_rim: this._clear() ? 1.15 : 0.75,
+            u_px: pill ? pill.x - ox : 0, u_py: pill ? pill.y : 0,
+            u_pw: pill ? pill.w : 0, u_ph: pill ? pill.h : 0, u_palpha: pill ? pill.alpha : 0,
         });
         if (!this._on) {
             this._on = true;
@@ -244,6 +257,22 @@ export class LiquidGlass {
         this.actor.remove_all_transitions();
         this.actor.opacity = 0;
         this.actor.visible = false;
+    }
+
+    _clear() {
+        return this._settings.get_string('glass-style') !== 'frosted';
+    }
+
+    /** Размытие: у «прозрачного» совсем лёгкое, у «матового» — сильнее. */
+    _syncBlur() {
+        const fx = this._holder.get_effects().find(e => e instanceof Shell.BlurEffect);
+        if (!fx)
+            return;
+        const radius = this._clear() ? 6 : 18;
+        if ('radius' in fx)
+            fx.radius = radius;
+        else
+            fx.sigma = radius / 2;
     }
 
     _queueRebuild() {

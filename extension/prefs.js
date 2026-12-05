@@ -143,6 +143,11 @@ export default class DropletPreferences extends ExtensionPreferences {
         const wins = new Adw.SwitchRow({title: 'Окна под стеклом', subtitle: 'Под каплей видны и преломляются окна, а не только обои. Если под каплей играет видео, нагрузка чуть выше'});
         settings.bind('glass-windows', wins, 'active', 0);
         look.add(wins);
+        const gstyle = new Adw.ComboRow({title: 'Стиль стекла', subtitle: 'Прозрачное — как Liquid Glass у Apple; матовое — темнее и сильнее размыто',
+            model: Gtk.StringList.new(['Прозрачное', 'Матовое'])});
+        gstyle.selected = settings.get_string('glass-style') === 'frosted' ? 1 : 0;
+        gstyle.connect('notify::selected', () => settings.set_string('glass-style', gstyle.selected ? 'frosted' : 'clear'));
+        look.add(gstyle);
         const refr = Adw.SpinRow.new_with_range(0, 250, 10);
         refr.title = 'Преломление у кромки, %';
         refr.subtitle = 'Насколько сильно стекло изгибает фон у краёв (толщина стекла)';

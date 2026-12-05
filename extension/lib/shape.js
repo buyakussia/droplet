@@ -44,7 +44,7 @@ export function drawDroplet(cr, p) {
     }
 
     if (tabs && tabs.w > 2 && tabs.h > 2 && (tabs.alpha ?? 1) > 0.01)
-        drawTabs(cr, tabs, height, w);
+        drawTabs(cr, tabs, height, w, p.tabsGlass);
     if (bubble)
         drawBubble(cr, bubble, x1, floating ? 3 : 0, color);
 }
@@ -120,7 +120,7 @@ function islandPath(cr, x0, x1, height, m, radius, wobble) {
 }
 
 /** Стеклянная пилюля навигации под каплей; в момент отрыва к ней тянется жидкая перемычка. */
-function drawTabs(cr, tabs, bottom, w) {
+function drawTabs(cr, tabs, bottom, w, glass = false) {
     cr.newPath();
     const r = tabs.h / 2;
     cr.moveTo(tabs.x + r, tabs.y);
@@ -149,7 +149,7 @@ function drawTabs(cr, tabs, bottom, w) {
     }
     const a = tabs.alpha ?? 1;
     cr.setFillRule(0);
-    cr.setSourceRGBA(0.2, 0.2, 0.22, 0.86 * a);
+    cr.setSourceRGBA(0.2, 0.2, 0.22, (glass ? 0.08 : 0.86) * a);
     cr.fill();
     // тонкая светлая кромка — «стекло»
     cr.newPath();
@@ -161,7 +161,7 @@ function drawTabs(cr, tabs, bottom, w) {
     cr.lineTo(ix + ir, iy + ih);
     cr.arc(ix + ir, iy + ir, ir, Math.PI / 2, Math.PI * 1.5);
     cr.closePath();
-    cr.setSourceRGBA(1, 1, 1, 0.12 * a);
+    cr.setSourceRGBA(1, 1, 1, (glass ? 0 : 0.12) * a);   // у стекла кромку рисует шейдер
     cr.setLineWidth(1);
     cr.stroke();
 }
