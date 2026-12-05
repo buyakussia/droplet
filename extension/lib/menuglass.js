@@ -5,10 +5,12 @@
 // кромка. Элементы меню (переключатели, ползунки, кнопки) перекрашены в стиле капли — тоже в stylesheet.css.
 //
 // Открытие — как у капли: стекло «вытекает» из пилюли со значками (Wi-Fi, звук, батарея) в правом углу
-// панели и на пружине разрастается до размера меню, а содержимое проявляется и растёт из той же точки.
+// панели и разрастается до размера меню на тех же пружинах, что и остров; содержимое, как в острове,
+// открывается внутри растущей формы и проявляется к концу.
 // Закрытие — обратно: содержимое гаснет, капля втягивается в значки. Для этого у всплывающей рамки
 // меню (BoxPointer) подменяются open/close: родная анимация (сдвиг и проявление) отключается.
 
+import GLib from 'gi://GLib';
 import Graphene from 'gi://Graphene';
 import St from 'gi://St';
 
@@ -18,9 +20,9 @@ import * as BoxPointer from 'resource:///org/gnome/shell/ui/boxpointer.js';
 import {LiquidGlass} from './liquid.js';
 import {Animator, Spring} from './spring.js';
 
-// открытие — с лёгким перелётом, как капля; закрытие — без перелёта и быстрее
-const OPEN = {stiffness: 150, damping: 18};
-const CLOSE = {stiffness: 300, damping: 35};
+// те же пружины, что у острова: ширина чуть быстрее высоты — форма «вытекает», как капля
+const SPRING_W = {stiffness: 190, damping: 22.5};
+const SPRING_H = {stiffness: 165, damping: 20.5};
 
 const clamp01 = v => Math.min(1, Math.max(0, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -38,16 +40,25 @@ export class MenuGlass {
         this._menu = this._qs.menu;
         this._bp = this._menu._boxPointer;
         this._box = this._menu.box;   // .popup-menu-content.quick-settings
-        this._spring = new Spring(0, OPEN);
-        this._settings.connectObject('changed::glass-menus', () => this._sync(), this);
+        this._sw = new Spring(0, SPRING_W);   // 0…100: ширина от пилюли значков до меню
+        this._sh = new Spring(0, SPRING_H);   // 0…100: высота
+        this._applySpeed();
+        this._settings.connectObject('changed::glass-menus', () => this._sync(),
+            'changed::animation-speed', () => this._applySpeed(), this);
         this._sync();
     }
 
     _sync() {
         const on = this._settings.get_boolean('glass-menus');
         if (on && !this._glass) {
-            this._glass = new LiquidGlass(Main.layoutManager.uiGroup, this._bp, this._settings, {follow: true});
-            this._anim = new Animator(this._bp, dt => this._frame(dt));
+            // стекло — в uiGroup под меню; рамка меню бывает внутри обёртки (GNOME 51), берём её предка в uiGroup
+            const ui = Main.layoutManager.uiGroup;
+            let below = this._bp;
+            while (below && below.get_parent() !== ui)
+                below = below.get_parent();
+            this._glass = new LiquidGlass(ui, below ?? null, this._settings, {follow: true});
+            // часы кадров — от всегда видимого слоя: у самого меню их нет, пока оно (и его обёртка) скрыто
+            this._anim = new Animator(Main.layoutManager.uiGroup, dt => this._frame(dt));
             Main.layoutManager.uiGroup.add_style_class_name('droplet-glass-menus');
             // стиль элементов — на всю рамку меню (в ней и сетка, и раскрытые списки Wi-Fi/Bluetooth)
             this._markTree();
@@ -56,8 +67,7 @@ export class MenuGlass {
             this._box.connectObject('notify::allocation', () => this._follow(), this);
             if (this._menu.isOpen) {
                 this._shown = true;
-                this._spring.target = 100;
-                this._spring.snap();
+                this._setTarget(100, true);
                 this._follow();
             }
         } else if (!on && this._glass) {
@@ -99,57 +109,146 @@ export class MenuGlass {
 
     _unpatch() {
         // свои методы на экземпляре убираются — снова работают родные из прототипа
+        if (!this._bp)
+            return;
         delete this._bp.open;
         delete this._bp.close;
     }
 
-    _open(animate, onComplete) {
-        if (!this._shown) {   // открывается с нуля — капля растёт из значков
-            this._spring.value = 0;
-            this._spring.velocity = 0;
+    /** Скорость — из той же настройки, что у острова. */
+    _applySpeed() {
+        const f = {slow: 0.75, normal: 1, fast: 1.35, instant: 2}[this._settings.get_string('animation-speed')] ?? 1;
+        for (const [sp, base] of [[this._sw, SPRING_W], [this._sh, SPRING_H]]) {
+            sp.stiffness = base.stiffness * f * f;
+            sp.baseDamping = base.damping * f;
+            sp.damping = sp.baseDamping;
         }
-        this._shown = true;
-        this._markTree();   // в меню могли добавиться элементы (новые устройства, расширения)
-        this._closing = null;   // открыли посреди закрытия — закрытие отменяется, капля растёт обратно
-        this._protoOpen.call(this._bp, BoxPointer.PopupAnimation.NONE, onComplete);
-        this._spring.stiffness = OPEN.stiffness;
-        this._spring.damping = OPEN.damping;
-        this._spring.target = 100;
-        if (!animate)
-            this._spring.snap();
-        this._frame(0);
-        this._anim.start();
+    }
+
+    _setTarget(v, snap = false) {
+        for (const sp of [this._sw, this._sh]) {
+            sp.target = v;
+            // как у острова: раскрытие с лёгким перелётом, сворачивание — без него
+            sp.damping = v < sp.value ? 2 * Math.sqrt(sp.stiffness) * 1.05 : sp.baseDamping;
+            if (snap)
+                sp.snap();
+        }
+    }
+
+    get _settled() {
+        return this._sw.settled && this._sh.settled;
+    }
+
+    _open(animate, onComplete) {
+        try {
+            if (!this._shown) {   // открывается с нуля — капля растёт из значков
+                for (const sp of [this._sw, this._sh]) {
+                    sp.value = 0;
+                    sp.velocity = 0;
+                }
+            }
+            this._shown = true;
+            this._closing = null;   // открыли посреди закрытия — закрытие отменяется, капля растёт обратно
+            this._protoOpen.call(this._bp, BoxPointer.PopupAnimation.NONE, onComplete);
+            this._markTree();   // в меню могли добавиться элементы (новые устройства, расширения)
+            this._setTarget(100, !animate);
+            this._frames = 0;
+            this._frame(0);
+            this._anim.start();
+            this._guard();
+        } catch (e) {
+            // что бы ни сломалось в анимации — меню должно открыться как обычно
+            logError(e, 'droplet: quick settings open');
+            this._fail();
+            if (!this._bp.visible)
+                this._protoOpen.call(this._bp, animate, onComplete);
+        }
     }
 
     _close(animate, onComplete) {
         const bp = this._bp;
         if (!bp.visible)
             return;
-        if (!animate || !this._glass) {
-            this._finishClose(onComplete);
-            return;
+        try {
+            if (!animate || !this._glass) {
+                this._finishClose(onComplete);
+                return;
+            }
+            this._mute(true);
+            this._closing = onComplete ?? (() => {});
+            this._setTarget(0);
+            this._frames = 0;
+            this._anim.start();
+            this._guard();
+        } catch (e) {
+            logError(e, 'droplet: quick settings close');
+            this._fail();
+            this._protoClose.call(bp, animate, onComplete);
         }
-        bp._muteInput = true;
-        bp._muteKeys = true;
-        this._closing = onComplete ?? (() => {});
-        this._spring.stiffness = CLOSE.stiffness;
-        this._spring.damping = CLOSE.damping;
-        this._spring.target = 0;
-        this._anim.start();
+    }
+
+    /**
+     * Не принимать щелчки и клавиши, пока меню закрывается (как родное закрытие). В GNOME 46–50 это
+     * флаги-булевы, в GNOME 51 — объекты с полем enabled: их нельзя заменять, иначе меню больше не откроется.
+     */
+    _mute(on) {
+        for (const k of ['_muteInput', '_muteKeys']) {
+            const v = this._bp[k];
+            if (v && typeof v === 'object')
+                v.enabled = on;
+            else if (typeof v === 'boolean')
+                this._bp[k] = on;
+        }
+    }
+
+    /**
+     * Страховка: если кадры анимации не пошли (часы кадров не достались), меню не должно остаться
+     * невидимым или «зависнуть» в закрытии — через 400 мс оно доводится до конца без анимации.
+     */
+    _guard() {
+        if (this._guardId)
+            GLib.source_remove(this._guardId);
+        this._guardId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 400, () => {
+            this._guardId = 0;
+            if (this._frames > 2)
+                return GLib.SOURCE_REMOVE;
+            log('droplet: quick settings animation got no frames, finishing without it');
+            if (this._closing) {
+                this._finishClose(this._closing);
+            } else if (this._bp.visible) {
+                this._setTarget(100, true);
+                this._resetContent();
+                this._follow();
+            }
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    /** Ошибка в анимации: вернуть меню в нормальный вид и дальше открывать его родной анимацией. */
+    _fail() {
+        this._closing = null;
+        try {
+            this._anim?.destroy();
+        } catch (e) {}
+        this._anim = null;
+        try {
+            this._resetContent();
+            this._glass?.hide();
+        } catch (e) {}
+        this._unpatch();
     }
 
     _finishClose(onComplete) {
         this._closing = null;
         this._shown = false;
-        this._spring.target = 0;
-        this._spring.snap();
+        this._setTarget(0, true);
         this._resetContent();
         this._glass?.hide();
         this._protoClose.call(this._bp, BoxPointer.PopupAnimation.NONE, onComplete);
     }
 
     _resetContent() {
-        this._bp.set_scale(1, 1);
+        this._bp.remove_clip();
         this._bp.opacity = 255;
     }
 
@@ -178,17 +277,32 @@ export class MenuGlass {
     }
 
     _frame(dt) {
+        try {
+            return this._step(dt);
+        } catch (e) {
+            logError(e, 'droplet: quick settings animation');
+            const closing = this._closing;
+            this._fail();
+            if (closing)
+                this._protoClose.call(this._bp, BoxPointer.PopupAnimation.NONE, closing);
+            return false;
+        }
+    }
+
+    _step(dt) {
         const bp = this._bp;
+        this._frames = (this._frames ?? 0) + 1;
         if (!this._glass)
             return false;
         if (!bp.visible && !this._closing) {
             this._glass.hide();
             return false;
         }
-        this._spring.step(dt);
-        const p = this._spring.value / 100;   // пружина в 0…100: так её порог покоя незаметен
+        this._sw.step(dt);
+        this._sh.step(dt);
+        const pw = Math.max(0, this._sw.value / 100), ph = Math.max(0, this._sh.value / 100);
 
-        if (this._closing && (p <= 0.02 || this._spring.settled)) {
+        if (this._closing && ((pw <= 0.03 && ph <= 0.03) || this._settled)) {
             this._finishClose(this._closing);
             return false;
         }
@@ -199,24 +313,20 @@ export class MenuGlass {
 
         const s = this._sourceRect();
         const t = this._targetRect();
-        // капля: прямоугольник растёт из пилюли значков в прямоугольник меню (с перелётом пружины)
-        const q = Math.max(0, p);
-        const x = lerp(s.x, t.x, q), y = lerp(s.y, t.y, q);
-        const w = Math.max(2, lerp(s.w, t.w, q)), h = Math.max(2, lerp(s.h, t.h, q));
-        const r = Math.min(lerp(s.h / 2, t.r, clamp01(q)), w / 2, h / 2);
+        // капля: из пилюли значков в прямоугольник меню; ширина и высота — на своих пружинах, как у острова
+        const x = lerp(s.x, t.x, pw), w = Math.max(2, lerp(s.w, t.w, pw));
+        const y = lerp(s.y, t.y, ph), h = Math.max(2, lerp(s.h, t.h, ph));
+        const r = Math.min(lerp(s.h / 2, t.r, clamp01(Math.min(pw, ph))), w / 2, h / 2);
         const mon = Main.layoutManager.findMonitorForActor(bp) ?? Main.layoutManager.primaryMonitor;
-        this._glass.show(mon, 0, x, y, w, y + h, r, clamp01(p * 3), null, true);
+        this._glass.show(mon, 0, x, y, w, y + h, r, clamp01(Math.max(pw, ph) * 5), null, true);
 
-        // содержимое: растёт из той же точки и проявляется чуть позже стекла (а при закрытии гаснет раньше)
-        if (t.bw > 0 && t.bh > 0) {
-            const cx = s.x + s.w / 2, cy = s.y + s.h / 2;
-            bp.set_pivot_point((cx - t.bx) / t.bw, (cy - t.by) / t.bh);
-        }
-        const k = Math.min(1, lerp(0.55, 1, smooth(0.0, 0.9, p)));
-        bp.set_scale(k, k);
-        bp.opacity = Math.round(255 * smooth(0.35, 0.95, p));
+        // содержимое — как в острове: не масштабируется, а открывается внутри растущей формы
+        // и проявляется, когда форма почти доросла (при закрытии — гаснет сразу)
+        bp.set_clip(x - t.bx, y - t.by, w, h);
+        const fit = Math.min(w / Math.max(1, t.w), h / Math.max(1, t.h));
+        bp.opacity = Math.round(255 * smooth(0.62, 0.96, fit));
 
-        if (!this._closing && this._spring.target === 100 && this._spring.settled) {
+        if (!this._closing && this._sw.target === 100 && this._settled) {
             this._resetContent();
             return false;   // раскрылось — дальше стекло следует за меню по изменению размера
         }
@@ -225,7 +335,7 @@ export class MenuGlass {
 
     /** Меню открыто и не анимируется — стекло ровно по меню. */
     _follow() {
-        if (!this._glass || !this._bp.visible || this._closing || !this._spring.settled || this._spring.value < 100)
+        if (!this._glass || !this._bp.visible || this._closing || !this._settled || this._sw.value < 100)
             return;
         const [x, y] = this._box.get_transformed_position();
         const [w, h] = this._box.get_transformed_size();
@@ -237,10 +347,13 @@ export class MenuGlass {
     }
 
     _teardown() {
+        if (this._guardId)
+            GLib.source_remove(this._guardId);
+        this._guardId = 0;
         this._anim?.destroy();
         this._anim = null;
         this._box?.disconnectObject(this);
-        if (this._bp) {
+        if (this._bp && this._protoOpen) {
             this._unpatch();
             const closing = this._closing;
             this._closing = null;

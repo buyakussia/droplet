@@ -175,7 +175,10 @@ export class LiquidGlass {
         this._settings = settings;
         this._follow = Boolean(opts.follow);
         this.actor = new St.Widget({layout_manager: new Clutter.FixedLayout(), visible: false, opacity: 0, reactive: false, clip_to_allocation: true});
-        parent.insert_child_below(this.actor, below);
+        if (below?.get_parent() === parent)
+            parent.insert_child_below(this.actor, below);
+        else
+            parent.add_child(this.actor);
         // что под стеклом: копия обоев и (по желанию) копии всех окон — каждое на своём месте и в
         // правильном порядке. Копию всей группы окон GNOME сделать нельзя (она не рисуется), поэтому
         // окна копируются по одному, как в обзоре GNOME. Окна заодно закрывают места, где GNOME
