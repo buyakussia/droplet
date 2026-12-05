@@ -660,25 +660,47 @@ export const Island = GObject.registerClass({
         const m = Math.max(0, Math.min(1, this._m.value));
         // жидкое стекло ведёт форму и при сворачивании, пока капля не станет узкой, и гаснет вместе с ней
         const live = this._state === 'expanded' || (this._liquid && m > 0.04);
-        const want = live && !this.lowPower && !this._floating() &&
+        const want = live && !this.lowPower &&
             this._settings.get_string('finish') === 'glass' && this._settings.get_boolean('glass-blur');
         if (!want) {
             this._glass.hide();
             return;
         }
         const W = this._w.value, H = this._h.value;
-        // радиус — ровно как у формы выреза (shape.js notchPath), иначе у углов стекло и капля расходятся
-        const ear = Math.min(FILLET, 8 + 6 * m, H / 2);
-        const r = Math.max(0, Math.min(10 + (EXPANDED_RADIUS - 10) * m, (H - ear) / 1.2, W / 2));
+        const island = this._floating();
+        let r, top;
+        if (island) {
+            // остров (shape.js islandPath): отступ 3 сверху, скруглён со всех сторон, стекло — целиком
+            const h = H - 3, pill = Math.min(h, W) / 2;
+            r = Math.max(0, Math.min(pill + (EXPANDED_RADIUS - pill) * m, h / 2, W / 2));
+            top = 3;
+        } else {
+            // радиус — ровно как у формы выреза (notchPath), иначе у углов стекло и капля расходятся
+            const ear = Math.min(FILLET, 8 + 6 * m, H / 2);
+            r = Math.max(0, Math.min(10 + (EXPANDED_RADIUS - 10) * m, (H - ear) / 1.2, W / 2));
+            // выше уровня стекла вырез непрозрачно-чёрный — размывать там нечего
+            top = Math.max(0, H * this._glassLevel(H) - 8);
+        }
         this._glassAlpha = this._state === 'expanded' ? 1 : m;
-        // выше уровня стекла капля непрозрачно-чёрная — размывать там нечего
-        const top = Math.max(0, H * this._settings.get_int('glass-level') / 100 - 8);
         if (this._liquid)
             this._glass.show(this._monitor(), this._islandX ?? 0, this._ox, top, W, H, r, this._glassAlpha,
                 this._tabsGeo ? {x: this._tabsGeo.x, y: this._tabsGeo.y, w: this._tabsGeo.w, h: this._tabsGeo.h,
-                    alpha: this._tabsGeo.alpha * this._glassAlpha} : null);
-        else
+                    alpha: this._tabsGeo.alpha * this._glassAlpha} : null, island);
+        else if (!island)
             this._glass.show(this._ox, top, W, H, r);
+        else
+            this._glass.hide();
+    }
+
+    /**
+     * Где у выреза чёрное переходит в стекло (доля высоты). У «прозрачного» жидкого стекла чёрная только
+     * полоса у края экрана (высота панели), как у Apple; иначе — по настройке «Уровень стекла».
+     */
+    _glassLevel(H) {
+        const level = this._settings.get_int('glass-level') / 100;
+        if (this._liquid && this._settings.get_boolean('glass-blur') && this._settings.get_string('glass-style') !== 'frosted')
+            return Math.min(level, (this._panel + 6) / Math.max(1, H));
+        return level;
     }
 
     _bubbleSize() {
@@ -884,10 +906,13 @@ export const Island = GObject.registerClass({
                 floating: this._floating(),
                 finish: this.lowPower ? 'black' : this._settings.get_string('finish'),
                 // под жидким стеклом заливка почти прозрачная — цвет и тонировку даёт шейдер
-                glassAlpha: this._liquid && this._settings.get_boolean('glass-blur') && !this._floating() ? 0.12 : 0.62,
+                // под жидким стеклом заливки почти нет: у «прозрачного» — совсем, у «матового» — лёгкая дымка
+                glassAlpha: this._liquid && this._settings.get_boolean('glass-blur')
+                    ? (this._settings.get_string('glass-style') === 'frosted' ? 0.12 : 0.0) : 0.62,
                 // пилюля навигации тоже из жидкого стекла — серую заливку почти убираем
                 tabsGlass: Boolean(this._liquid && this._glass._on),
-                glassLevel: this._settings.get_int('glass-level') / 100,
+                // остров с жидким стеклом — без чёрного верха (0); вырез — чёрная полоса у края экрана
+                glassLevel: this._floating() && this._liquid && this._settings.get_boolean('glass-blur') ? 0 : this._glassLevel(this._h.value),
                 outline: this._settings.get_boolean('outline'),
                 color: [0, 0, 0, 1],
             });

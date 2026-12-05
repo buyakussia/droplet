@@ -31,6 +31,8 @@ uniform float u_px, u_py, u_pw, u_ph, u_palpha;   // пилюля навигац
 uniform float u_thick;   // «толщина» стекла у кромки, пикселей (сила преломления)
 uniform float u_light;   // откуда падает свет, радианы (0 — сверху, по часовой)
 uniform float u_tint;    // затемнение: 0 — прозрачное стекло, больше — темнее (матовое)
+uniform float u_tintl;   // добавка затемнения над ярким фоном (чтобы белый текст читался)
+uniform float u_rt, u_ext;   // скругление сверху и продление вверх (у выреза верх уходит в чёрное)
 uniform float u_rim;     // яркость блика по кромке
 
 // SDF скруглённого прямоугольника; rt — скругление сверху, rb — снизу
@@ -71,7 +73,7 @@ vec4 glassAt(vec2 px, vec2 size, vec2 c, vec2 b, float rt, float rb, float alpha
     float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
     col = mix(vec3(l), col, 1.35) * 1.03;
     // затемнение — сильнее над ярким фоном, чтобы белый текст в капле читался
-    col = mix(col, vec3(0.03, 0.03, 0.04), clamp(u_tint + 0.32 * l, 0.0, 0.85));
+    col = mix(col, vec3(0.03, 0.03, 0.04), clamp(u_tint + u_tintl * l, 0.0, 0.85));
     // свет: тонкая яркая кромка (ярче на стороне к источнику), мягкое внутреннее свечение, Френель
     vec2 Ld = vec2(sin(u_light), -cos(u_light));
     float facing = dot(n2, Ld);
@@ -92,9 +94,9 @@ const GLSL_BODY = `
     vec2 size = vec2(u_sw, u_sh);
     vec2 px = cogl_tex_coord0_in.xy * size;
     // капля: верх продлён вверх (он уходит в непрозрачную часть), скругление только снизу
-    vec2 b = vec2(u_w, u_h + 80.0) * 0.5;
-    vec2 c = vec2(u_x, u_y - 80.0) + b;
-    vec4 o = glassAt(px, size, c, b, 0.0, u_r, u_alpha);
+    vec2 b = vec2(u_w, u_h + u_ext) * 0.5;
+    vec2 c = vec2(u_x, u_y - u_ext) + b;
+    vec4 o = glassAt(px, size, c, b, u_rt, u_r, u_alpha);
     // пилюля навигации — стеклянная «таблетка»
     if (u_pw > 1.0 && u_palpha > 0.001) {
         vec2 pb = vec2(u_pw, u_ph) * 0.5;
@@ -210,7 +212,7 @@ export class LiquidGlass {
      * Показать стекло. Координаты — в системе капли; islandX/mon — где сама капля на экране.
      * x, top, w, bottom, r — область стекла и радиус нижних углов.
      */
-    show(mon, islandX, x, top, w, bottom, r, alpha = 1, pill = null) {
+    show(mon, islandX, x, top, w, bottom, r, alpha = 1, pill = null, island = false) {
         // слой: по центру монитора, не шире MAX_W, от верха экрана
         const lw = Math.min(mon.width, MAX_W);
         const left = Math.round(mon.x + (mon.width - lw) / 2);   // экранная x слоя
@@ -236,7 +238,10 @@ export class LiquidGlass {
             u_thick: 26 * this._settings.get_int('glass-refraction') / 100,
             u_light: this._settings.get_int('glass-light-angle') * Math.PI / 180,
             // «прозрачное» — как у Apple: почти без затемнения, яркая кромка; «матовое» — темнее
-            u_tint: this._clear() ? 0.1 : 0.4,
+            u_tint: this._clear() ? 0.03 : 0.4,
+            u_tintl: this._clear() ? 0.3 : 0.32,
+            // остров скруглён со всех сторон и целиком из стекла; у выреза верх уходит в чёрное
+            u_rt: island ? r : 0, u_ext: island ? 0 : 80,
             u_rim: this._clear() ? 1.15 : 0.75,
             u_px: pill ? pill.x - ox : 0, u_py: pill ? pill.y : 0,
             u_pw: pill ? pill.w : 0, u_ph: pill ? pill.h : 0, u_palpha: pill ? pill.alpha : 0,
@@ -268,11 +273,13 @@ export class LiquidGlass {
         const fx = this._holder.get_effects().find(e => e instanceof Shell.BlurEffect);
         if (!fx)
             return;
-        const radius = this._clear() ? 6 : 18;
+        const radius = this._clear() ? 3 : 18;
         if ('radius' in fx)
             fx.radius = radius;
         else
             fx.sigma = radius / 2;
+        // «прозрачное» не приглушает фон
+        fx.brightness = this._clear() ? 1.0 : 0.85;
     }
 
     _queueRebuild() {

@@ -169,7 +169,10 @@ function drawTabs(cr, tabs, bottom, w, glass = false) {
 function fillBody(cr, color, top, bottom, m, finish, level, glassAlpha = 0.62) {
     const [r, g, b, a] = color;
     const k = Math.max(0, Math.min(1, m));
-    if (finish === 'glass' && k > 0.02) {
+    if (finish === 'glass' && k > 0.02 && level <= 0.001) {
+        // остров из жидкого стекла: равномерно, без чёрного верха
+        cr.setSourceRGBA(r, g, b, lerp(a, glassAlpha, k));
+    } else if (finish === 'glass' && k > 0.02) {
         // «Dynamic Glass»: чёрное у края экрана, ниже переходит в полупрозрачное стекло
         const pat = new Cairo.LinearGradient(0, top, 0, bottom);
         pat.addColorStopRGBA(0, r, g, b, a);
