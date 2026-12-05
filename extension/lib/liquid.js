@@ -156,7 +156,7 @@ export class LiquidGlass {
      * Показать стекло. Координаты — в системе капли; islandX/mon — где сама капля на экране.
      * x, top, w, bottom, r — область стекла и радиус нижних углов.
      */
-    show(mon, islandX, x, top, w, bottom, r) {
+    show(mon, islandX, x, top, w, bottom, r, alpha = 1) {
         // слой: на всю ширину монитора от его левого края, сверху экрана
         const ox = mon.x - islandX;
         if (this._mon !== `${mon.x},${mon.y},${mon.width}`) {
@@ -169,7 +169,7 @@ export class LiquidGlass {
         this.actor.set_position(ox, 0);
         this._fx.setUniforms({
             u_x: x - ox, u_y: top, u_w: w, u_h: Math.max(1, bottom - top), u_r: r,
-            u_sw: mon.width, u_sh: MAX_H, u_alpha: 1,
+            u_sw: mon.width, u_sh: MAX_H, u_alpha: alpha,
             u_thick: 26 * this._settings.get_int('glass-refraction') / 100,
             u_light: this._settings.get_int('glass-light-angle') * Math.PI / 180,
         });
@@ -185,14 +185,10 @@ export class LiquidGlass {
         if (!this._on)
             return;
         this._on = false;
+        // сразу: если гасить медленно, стекло перестаёт следовать за формой и торчит из неё
         this.actor.remove_all_transitions();
-        this.actor.ease({
-            opacity: 0, duration: 120, mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-            onComplete: () => {
-                if (!this._on)
-                    this.actor.visible = false;
-            },
-        });
+        this.actor.opacity = 0;
+        this.actor.visible = false;
     }
 
     _makeBackground() {

@@ -656,18 +656,24 @@ export const Island = GObject.registerClass({
 
     /** Размытие под «стеклом»: только в раскрытом виде, в покое и не при низком заряде. */
     _syncGlass() {
-        const want = this._state === 'expanded' && !this.lowPower && !this._floating() &&
+        const m = Math.max(0, Math.min(1, this._m.value));
+        // жидкое стекло ведёт форму и при сворачивании, пока капля не станет узкой, и гаснет вместе с ней
+        const live = this._state === 'expanded' || (this._liquid && m > 0.04);
+        const want = live && !this.lowPower && !this._floating() &&
             this._settings.get_string('finish') === 'glass' && this._settings.get_boolean('glass-blur');
         if (!want) {
             this._glass.hide();
             return;
         }
         const W = this._w.value, H = this._h.value;
-        const r = Math.min(EXPANDED_RADIUS, H / 2, W / 2);
+        // радиус — ровно как у формы выреза (shape.js notchPath), иначе у углов стекло и капля расходятся
+        const ear = Math.min(FILLET, 8 + 6 * m, H / 2);
+        const r = Math.max(0, Math.min(10 + (EXPANDED_RADIUS - 10) * m, (H - ear) / 1.2, W / 2));
+        this._glassAlpha = this._state === 'expanded' ? 1 : m;
         // выше уровня стекла капля непрозрачно-чёрная — размывать там нечего
         const top = Math.max(0, H * this._settings.get_int('glass-level') / 100 - 8);
         if (this._liquid)
-            this._glass.show(this._monitor(), this._islandX ?? 0, this._ox, top, W, H, r);
+            this._glass.show(this._monitor(), this._islandX ?? 0, this._ox, top, W, H, r, this._glassAlpha);
         else
             this._glass.show(this._ox, top, W, H, r);
     }
@@ -858,7 +864,8 @@ export const Island = GObject.registerClass({
         const [width, height] = area.get_surface_size();
         const cr = area.get_context();
         // лёгкое «провисание» края в движении — едва заметное, чтобы не казалось рывком
-        const wobble = Math.max(-3, Math.min(3, this._h.velocity * 0.005));
+        // под жидким стеклом край не провисает: его нижняя граница прямая, иначе они разойдутся
+        const wobble = this._glass?._on && this._liquid ? 0 : Math.max(-3, Math.min(3, this._h.velocity * 0.005));
         try {
             drawDroplet(cr, {
                 width,
