@@ -324,7 +324,7 @@
 .droplet-awake-bubble { icon-size: 13px; color: #ff9f0a; }
 
 /* ---------- система (как в Droppy) */
-.droplet-page-system { width: 330px; spacing: 8px; }
+.droplet-page-system { width: 580px; spacing: 7px; }
 .droplet-sys-top { spacing: 22px; }
 .droplet-sys-half { spacing: 4px; }
 .droplet-sys-title { font-size: 9pt; font-weight: bold; }
@@ -336,6 +336,24 @@
 .droplet-sys-sub { font-size: 9pt; color: rgba(255,255,255,0.55); }
 .droplet-spark { height: 34px; margin-top: 4px; }
 .droplet-sys-chips { spacing: 6px; }
+.droplet-sys-section { margin-top: 2px; }
+.droplet-sys-section-title { font-size: 8.5pt; font-weight: bold; color: rgba(255,255,255,0.6); }
+.droplet-sys-section-value { font-size: 8.5pt; color: rgba(255,255,255,0.6); font-feature-settings: "tnum"; }
+.droplet-sys-cores { height: 26px; }
+.droplet-sys-cards { spacing: 6px; }
+.droplet-sys-cards-row { spacing: 6px; }
+.droplet-sys-card { spacing: 3px; padding: 7px 10px 7px 10px; border-radius: 14px; background-color: rgba(255,255,255,0.07);
+  border: 1px solid rgba(255,255,255,0.08); }
+.droplet-sys-card-head { spacing: 6px; }
+.droplet-sys-card-title { font-size: 8pt; color: rgba(255,255,255,0.55); }
+.droplet-sys-card-value { font-size: 9.5pt; font-weight: bold; color: #fff; font-feature-settings: "tnum"; }
+.droplet-sys-bar { height: 4px; border-radius: 2px; background-color: rgba(255,255,255,0.12); }
+.droplet-sys-bar-fill { height: 4px; border-radius: 2px; }
+.droplet-sys-card-detail { font-size: 7.5pt; color: rgba(255,255,255,0.55); font-feature-settings: "tnum"; }
+.droplet-sys-procs { spacing: 6px; }
+.droplet-sys-proc { spacing: 6px; padding: 5px 10px; border-radius: 99px; background-color: rgba(255,255,255,0.07); }
+.droplet-sys-proc-name { font-size: 8.5pt; color: rgba(255,255,255,0.85); }
+.droplet-sys-proc-value { font-size: 8.5pt; font-weight: bold; color: #fff; font-feature-settings: "tnum"; }
 .droplet-sys-chip { spacing: 5px; border-radius: 99px; padding: 3px 9px; background-color: rgba(255,255,255,0.07); }
 .droplet-sys-chip-title { font-size: 8pt; color: rgba(255,255,255,0.5); }
 .droplet-sys-chip-value { font-size: 8pt; font-weight: bold; color: rgba(255,255,255,0.85); font-feature-settings: "tnum"; }

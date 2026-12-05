@@ -76,7 +76,8 @@ vec4 glassAt(vec2 px, vec2 size, vec2 c, vec2 b, float rt, float rb, float alpha
     // затемнение — сильнее над ярким фоном, чтобы белый текст в капле читался
     col = mix(col, vec3(0.03, 0.03, 0.04), clamp(u_tint + tint + u_tintl * l, 0.0, 0.85));
     // свет: тонкая яркая кромка (ярче на стороне к источнику), мягкое внутреннее свечение, Френель
-    vec2 Ld = vec2(sin(u_light), -cos(u_light));
+    // у пилюли свет строго сверху: кромка одинаковая слева и справа (диагональный свет делал её кривой)
+    vec2 Ld = gl > 0.5 ? vec2(sin(u_light), -cos(u_light)) : vec2(0.0, -1.0);
     float facing = dot(n2, Ld);
     float lit = 0.35 + 0.65 * max(facing, 0.0) + 0.25 * max(-facing, 0.0);
     float rim = (1.0 - smoothstep(0.0, 1.6, -d)) * lit;
